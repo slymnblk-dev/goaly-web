@@ -7,6 +7,7 @@ button:focus-visible{outline:2px solid var(--gold);outline-offset:2px;border-rad
 h1,h2,p,ul{margin:0;padding:0;font-size:inherit;font-weight:inherit}
 ul{list-style:none}
 textarea{display:block;width:100%;padding:0;border:0;outline:none;resize:none;background:transparent;color:var(--ink);caret-color:var(--gold);font-family:inherit;font-weight:600}
+textarea{scrollbar-width:none}textarea::-webkit-scrollbar{display:none}
 textarea::placeholder{color:var(--rest);opacity:1}
 .hid{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 .plain{color:var(--ink)}.gold{color:var(--gold)}.rest{color:var(--rest)}.quiet{color:var(--quiet)}.del{color:var(--del)}
