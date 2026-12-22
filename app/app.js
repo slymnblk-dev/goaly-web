@@ -1,0 +1,423 @@
+{
+  const R = window.Rules, S = window.Store, h = window.h, L = R.LISTS;
+  const root = document.getElementById('app'), file = document.getElementById('file');
+  const GO = 110, OPEN = -148, MINUTES = [10, 25, 45, 60, 90];
+  const EASE = 'transform var(--ease)';
+  const mem = { get: k => { try { return JSON.parse(localStorage.getItem('goaly.' + k)); } catch (e) { return null; } }, set: (k, v) => { try { v == null ? localStorage.removeItem('goaly.' + k) : localStorage.setItem('goaly.' + k, JSON.stringify(v)); } catch (e) {} } };
+
+  // What this screen is showing. Projects and tasks live in the Store.
+  const ui = { view: 'list', tab: 'today', cur: mem.get('project') || '', drag: null, toast: null, draft: null, assign: false, pd: null, ask: '', file: null, focus: null, flash: false, last: '', onto: '', quick: null, slide: null, came: '', said: '' };
+  let today = R.dayKey(Date.now()), toastTimer, flashTimer, press = null, moved = false, held = '';
+
+  const set = o => { Object.assign(ui, o); render(); };
+  const newId = k => k + '_' + (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2, 12));
+  const items = k => [...S.docs].filter(([, b]) => b.k === k).map(([id, b]) => ({ id, ...b })).sort((a, b) => a.c - b.c || (a.id < b.id ? -1 : 1));
+  const projects = () => items('p');
+  const tasks = p => items('t').filter(t => t.p === p && R.isVisible(t, today));
+  const list = (p, s) => tasks(p).filter(t => t.s === s);
+  const done = t => R.isDone(t, today);
+  const current = () => { const all = projects(); return all.find(p => p.id === ui.cur) || all[0] || null; };
+  const minutes = () => (S.docs.get('settings') || {}).dm || 25;
+  const many = n => n === 1 ? '1 task' : n + ' tasks';
+  const goTo = id => { ui.cur = id; mem.set('project', id); };
+
+  // ---------- Changes ----------
+  // Every change to a list shows a short message with Undo.
+  const change = (ops, text, more, base) => {
+    const back = { ops: R.invert(base || S.docs, ops), cur: ui.cur };
+    clearTimeout(toastTimer);
+    Object.assign(ui, { toast: { text, back }, drag: null, draft: null, view: 'list' }, more);
+    S.commit(ops);
+    toastTimer = setTimeout(() => set({ toast: null }), 5000);
+  };
+  const undo = () => {
+    const b = ui.toast && ui.toast.back;
+    if (!b) return;
+    clearTimeout(toastTimer);
+    ui.toast = null; goTo(b.cur);
+    S.commit(b.ops);
+  };
+  const mark = (t, on) => S.commit([{ id: t.id, op: 'merge', b: { d: on ? today : '', v: R.until(on ? today : '', t.r) } }]);
+  const remove = id => { if (S.docs.has(id)) change([{ id, op: 'del' }], 'Task deleted'); else set({ view: 'list', draft: null }); };
+  // Moving out of Today ends a daily repeat, and an old "done" day must not hide the task.
+  const place = t => { const r = !!t.r && t.s === 'today', d = t.d && t.d >= today ? t.d : ''; return { r, d, v: R.until(d, r) }; };
+
+  const saveTask = () => {
+    const d = ui.draft, t = d && R.clean(d.t);
+    if (!t) return;
+    const old = d.id && S.docs.get(d.id), cur = current(), p = S.docs.has(d.p) ? d.p : cur.id;
+    const away = p !== cur.id || (!wide() && d.s !== ui.tab) || (wide() && old && old.s !== d.s);
+    const where = p !== cur.id ? S.docs.get(p).name : L[d.s];
+    const b = { p, s: d.s, t, m: d.m, ...place({ s: d.s, r: d.r, d: old ? old.d : '' }) };
+    if (old) change([{ id: d.id, op: 'merge', b }], away ? 'Moved to ' + where : 'Saved');
+    else change([{ id: newId('t'), op: 'put', b: { k: 't', c: Date.now(), ...b } }], away ? 'Added to ' + where : 'Task added');
+  };
+  const saveProject = () => {
+    const d = ui.pd, name = d && R.clean(d.t);
+    if (!name || R.taken(name, projects(), d.id)) return;
+    if (d.id && S.docs.has(d.id)) return change([{ id: d.id, op: 'merge', b: { name } }], 'Saved', { view: 'pick', pd: null });
+    const id = newId('p');
+    change([{ id, op: 'put', b: { k: 'p', name, c: Date.now(), v: R.ALWAYS } }], 'Project added', { view: 'list', tab: 'today', pd: null });
+    goTo(id); render();
+  };
+  const removeProject = id => {
+    const p = S.docs.get(id), rest = projects().filter(x => x.id !== id);
+    if (!p) return set({ view: 'pick', ask: '' });
+    change([{ id, op: 'del' }, ...tasks(id).map(t => ({ id: t.id, op: 'del' }))], p.name + ' deleted', { view: rest.length ? 'pick' : 'list', ask: '' });
+  };
+
+  // ---------- Pages ----------
+  const type = id => { const el = document.getElementById(id); if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); } };
+  const openTask = d => { set({ view: 'edit', draft: d, drag: null }); type('task-name'); };
+  const editTask = t => openTask({ id: t.id, t: t.t, p: t.p, s: t.s, m: t.m, r: !!t.r });
+  const openProject = p => { set({ view: 'proj', pd: { id: p ? p.id : '', t: p ? p.name : '' }, drag: null }); type('project-name'); };
+  const close = () => {
+    clearTimeout(flashTimer);
+    if (ui.view === 'focus') { saveFocus(null); if (wide()) ui.tab = 'today'; }
+    if (ui.view === 'replace') return set({ view: 'set', file: null });
+    if (ui.view === 'proj' || ui.view === 'ask') return set({ view: 'pick', pd: null, ask: '' });
+    if (ui.view === 'pick' && ui.assign) return set({ view: 'edit', assign: false });
+    set({ view: 'list', draft: null, drag: null, flash: false, said: '' });
+  };
+
+  // ---------- Focus ----------
+  const saveFocus = f => { ui.focus = f; mem.set('focus', f && { ...f, p: (current() || {}).id }); };
+  const focusOn = (id, run = true) => { saveFocus({ id, acc: 0, at: run ? Date.now() : 0 }); set({ view: 'focus', drag: null, flash: false }); };
+  const pause = () => { const f = ui.focus, n = Date.now(); saveFocus({ id: f.id, acc: R.elapsed(f, n), at: f.at ? 0 : n }); render(); };
+  const finish = (t, next) => {
+    if (ui.flash) return;
+    ui.flash = true; ui.last = t.id;
+    mark(t, true);
+    flashTimer = setTimeout(() => focusOn(next ? next.id : ''), 1200);
+  };
+  const focusNow = () => {
+    const T = list(current().id, ui.tab), f = ui.focus || { id: '', acc: 0, at: 0 };
+    const open = T.filter(t => !done(t) || (ui.flash && t.id === f.id));
+    let now = open.find(t => t.id === f.id);
+    if (!now && open[0]) { now = open[0]; saveFocus({ id: now.id, acc: 0, at: Date.now() }); } // it was done or deleted on another device
+    const F = ui.focus || f, total = (now ? now.m : 25) * 60000, ms = R.elapsed(F, Date.now()), left = Math.ceil((total - ms) / 60000);
+    const next = open.length > 1 ? open[(open.indexOf(now) + 1) % open.length] : null;
+    const acts = [];
+    if (now && !ui.flash) {
+      acts.push(['plain', F.at ? 'Pause' : ms ? 'Resume' : 'Start', pause]);
+      if (next) acts.push(['quiet', 'Skip', () => focusOn(next.id)]);
+    }
+    const last = ui.last && S.docs.get(ui.last);
+    if (last && done(last) && !ui.flash) acts.push(['quiet', 'Undo', () => { mark(last, false); const id = ui.last; ui.last = ''; focusOn(id, false); }]);
+    return { now, next, acts, title: now ? now.t : ui.tab === 'today' ? 'Done for today' : 'All done', share: now && !ui.flash ? Math.min(1, ms / total) : 1,
+      time: !now ? 'Every ' + current().name + ' task is finished.' : ui.flash ? 'Done' : left > 0 ? left + ' min left' : 'Time’s up. Finish when you’re ready.' };
+  };
+
+  // ---------- Backup ----------
+  const exportAll = async () => {
+    set({ said: 'Preparing your backup…' });
+    try {
+      const text = R.writeBackup(await S.everything(), Date.now());
+      const d = await window.claude.use('downloads');
+      if (!d) return set({ said: 'Export isn’t available here. Open Goaly in a browser.' });
+      await d.save({ filename: 'goaly-' + R.dayKey(Date.now()) + '.json', data: text });
+      set({ said: 'Backup saved.' });
+    } catch (e) {
+      const c = e && e.code;
+      set({ said: c === 'declined' ? 'Nothing was saved.' : c === 'host_unavailable' ? 'This app can’t save files. Open Goaly in a browser or on your computer.' : 'The backup couldn’t be made. Try again in a moment.' });
+    }
+  };
+  file.addEventListener('change', async () => {
+    const f = file.files[0];
+    if (!f) return;
+    const docs = f.size < 2e7 ? R.readBackup(await f.text()) : null;
+    file.value = '';
+    if (!docs) return set({ said: 'This isn’t a Goaly backup. Nothing was changed.' });
+    set({ view: 'replace', file: docs, said: '' });
+  });
+  const replaceAll = async () => {
+    const docs = ui.file;
+    if (!docs) return;
+    set({ view: 'set', file: null, said: 'Importing…' });
+    try {
+      const all = await S.everything(), ops = [];
+      for (const [id, b] of all) if (b.k !== 's' && !docs.has(id)) ops.push({ id, op: 'del' });
+      for (const [id, b] of docs) ops.push({ id, op: 'put', b });
+      change(ops, 'Backup imported', { tab: 'today', said: '' }, all);
+    } catch (e) { set({ said: 'Goaly couldn’t reach your tasks. Nothing was changed.' }); }
+  };
+
+  // ---------- Measuring ----------
+  let pen;
+  const size = () => root.clientWidth || innerWidth;
+  const wide = () => size() >= 700;
+  const measure = (t, fs, gap) => {
+    if (!pen) pen = document.createElement('canvas').getContext('2d');
+    pen.font = '600 100px Geist, Inter, system-ui, sans-serif';
+    // Letters are set one by one, so they are measured one by one.
+    return R.chars(t).reduce((n, c) => n + pen.measureText(c).width - gap, 0) * fs / 100;
+  };
+  const fitter = (fs, gap, room) => t => measure(t, fs, gap) <= room;
+  const even = (text, fs, gap, room, max) => { const n = R.wrap(text, fitter(fs, gap, room), 99).length; let W = room; if (n > 1 && n <= max) while (W > room * .5 && R.wrap(text, fitter(fs, gap, W - 10), 99).length === n) W -= 10; return R.wrap(text, fitter(fs, gap, W), max); };
+  const name = (lines, share, fs, lh, left) => h('span', { class: 'name', 'aria-hidden': 'true', style: `font-size:${fs}px;line-height:${lh}px;margin-left:${left}px` },
+    R.paint(lines, share).map(l => h('span', null, l.map(c => h('span', { class: c.c, style: 'transition-delay:' + c.d + 'ms' }, c.t)))));
+
+  // ---------- Small parts ----------
+  const icon = (d, s = 18, w = 1.8) => h('svg', { width: s, height: s, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': w, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' }, h('path', { d }));
+  const btn = (cls, onclick, text, more) => h('button', { type: 'button', class: cls, onclick, ...more }, text);
+  const cross = (label = 'Close') => btn('x', close, icon('M6 6l12 12M18 6L6 18', 20), { 'aria-label': label });
+  const ring = (label, onclick, check, off) => btn('ring', onclick, check ? icon('M5 12.5l4.5 4.5L19 7.5', 20, 2) : icon('M12 5v14M5 12h14'), { 'aria-label': label, 'aria-disabled': off ? 'true' : null, style: off ? 'opacity:.35' : null });
+  const pageTop = (text, x = true, label) => h('header', null, h('h2', null, text), x && cross(label));
+  const choice = (label, all, value, pick, cls) => h('div', { class: 'row' }, h('span', null, label), h('div', { class: cls, role: 'group', 'aria-label': label }, all.map(([v, t]) => btn(v === value ? 'on' : '', () => pick(v), t, { 'aria-pressed': String(v === value) }))));
+  const field = (id, label, value, max, holder, input, enter, style) => [h('label', { for: id, class: 'hid' }, label),
+    h('textarea', { id, maxlength: max, placeholder: holder, value, style, enterkeyhint: 'done', autocomplete: 'off', oninput: e => input(e.target.value), onkeydown: e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); enter(); } } })];
+  const trouble = () => ({ late: 'Not saved yet. Goaly keeps trying.', slow: 'Can’t reach your tasks. This may be out of date.', lost: 'Connection lost. Open Goaly again.', full: 'Storage is full. Your last change wasn’t saved.' })[S.problem] || '';
+  const note = hint => {
+    const t = ui.toast ? ui.toast.text : trouble() || hint;
+    return h('div', { class: 'note', role: 'status', key: 'note', style: t ? null : 'visibility:hidden' }, h('span', null, t), ui.toast && btn('gold', undo, 'Undo'));
+  };
+
+  // One swipe for tasks and projects. Only an open task can be pulled right.
+  const swipe = (id, dx, right) => ({
+    onpointerdown: e => { if (e.button) return; press = { id: e.pointerId, x: e.clientX, y: e.clientY, from: dx }; moved = false; },
+    onpointermove: e => {
+      if (!press || press.id !== e.pointerId) return;
+      const mx = e.clientX - press.x, my = e.clientY - press.y;
+      if (!moved) {
+        if (Math.abs(my) > 10 && Math.abs(my) > Math.abs(mx)) { press = null; return; }
+        if (Math.abs(mx) < 8 || Math.abs(mx) < Math.abs(my)) return;
+        moved = true;
+        try { e.currentTarget.setPointerCapture(e.pointerId); } catch (err) {}
+      }
+      set({ drag: { id, dx: Math.max(OPEN - 24, Math.min(right ? 150 : 0, press.from + mx)), on: true } });
+    },
+    onpointerup: e => lift(e, id, right), onpointercancel: e => lift(e, id, right)
+  });
+  const lift = (e, id, right) => {
+    if (!press || press.id !== e.pointerId) return;
+    press = null;
+    if (!moved) return;
+    setTimeout(() => { moved = false; }, 0);
+    const at = ui.drag ? ui.drag.dx : 0;
+    if (right && e.type === 'pointerup' && at >= GO) right();
+    else set({ drag: at < -60 ? { id, dx: OPEN } : null });
+  };
+  // Swipe the project name: left for the next project, right for the one before. It goes round. A tap still opens the list.
+  let cameTimer;
+  const step = by => {
+    const all = projects(), i = all.findIndex(p => p.id === current().id);
+    if (all.length < 2) return set({ slide: null });
+    goTo(all[(i + by + all.length) % all.length].id);
+    clearTimeout(cameTimer);
+    set({ slide: null, drag: null, came: by > 0 ? ' next' : ' prev' });
+    cameTimer = setTimeout(() => { ui.came = ''; }, 300);
+  };
+  const turn = () => ({
+    onpointerdown: e => { if (e.button) return; press = { id: e.pointerId, x: e.clientX, y: e.clientY }; moved = false; },
+    onpointermove: e => {
+      if (!press || press.id !== e.pointerId) return;
+      const mx = e.clientX - press.x, my = e.clientY - press.y;
+      if (!moved) {
+        if (Math.abs(my) > 10 && Math.abs(my) > Math.abs(mx)) { press = null; return; }
+        if (Math.abs(mx) < 8 || Math.abs(mx) < Math.abs(my)) return;
+        moved = true;
+        try { e.currentTarget.setPointerCapture(e.pointerId); } catch (err) {}
+      }
+      set({ slide: projects().length > 1 ? mx : mx / 5 }); // with one project it only gives a little
+    },
+    onpointerup: e => land(e), onpointercancel: e => land(e)
+  });
+  const land = e => {
+    if (!press || press.id !== e.pointerId) return;
+    press = null;
+    if (!moved) return;
+    setTimeout(() => { moved = false; }, 0);
+    const by = ui.slide || 0;
+    if (e.type === 'pointerup' && Math.abs(by) > 60) step(by < 0 ? 1 : -1); else set({ slide: null });
+  };
+  const titleProps = cur => ({ class: 'title' + ui.came, key: 'title' + cur.id, style: `transform:translateX(${Math.round((ui.slide || 0) * .6)}px);opacity:${1 - Math.min(.7, Math.abs(ui.slide || 0) / 200)};transition:${ui.slide === null ? 'transform var(--ease),opacity .2s' : 'none'}` });
+  const keys = id => e => { if (e.key === 'ArrowLeft') set({ drag: { id, dx: OPEN } }); };
+  const actions = (g, dx, label, edit, del) => h('span', { class: 'acts', style: `visibility:${dx < 0 ? 'visible' : 'hidden'};transform:translateX(${Math.max(0, dx - OPEN)}px);transition:${g && g.on ? 'none' : EASE}` }, btn('', edit, 'Edit', { 'aria-label': 'Edit ' + label }), btn('del', del, 'Delete', { 'aria-label': 'Delete ' + label }));
+
+  // ---------- Pages both sizes share ----------
+  const footer = (label, save, off, del, leave) => wide()
+    ? h('div', { class: 'does' }, btn('gold', save, 'Save', { 'aria-label': label, 'aria-disabled': off ? 'true' : null, style: off ? 'opacity:.35' : null }), leave && btn('quiet', close, 'Cancel'), del && btn('del end', del, 'Delete'))
+    : h('div', { class: 'bar' }, h('span', null, del && btn('del', del, 'Delete')), ring(label, save, true, off));
+  const projectPage = d => {
+    const busy = R.taken(d.t, projects(), d.id), bad = busy || !R.clean(d.t);
+    const info = busy ? 'You already have a project with this name.' : d.id ? many(tasks(d.id).length) : '';
+    return [projects().length ? pageTop(d.id ? 'Edit project' : 'New project', true, 'Close without saving') : h('header', null, h('h2', null, 'New project')),
+      h('div', { class: 'mid' }, field('project-name', 'Project name', d.t, 50, 'Name your project', t => { ui.pd = { id: d.id, t }; render(); }, saveProject), h('p', { class: 'info', role: 'status' }, info)),
+      footer('Save project', saveProject, bad, d.id && (() => set({ view: 'ask', ask: d.id })), projects().length)];
+  };
+  const zoom = () => Math.max(.62, Math.min(1, size() / 1200));
+
+  const question = (top, big, info, yes, act) => [pageTop(top, true, 'Keep it'),
+    h('div', { class: 'mid' }, h('h2', { class: 'big' }, big), h('p', { class: 'info l' }, info)),
+    h('div', { class: wide() ? 'does' : 'bar', style: wide() ? null : 'font-size:16px' }, btn('plain', close, 'Keep it'), btn('del', act, yes))];
+
+  const taskPage = d => {
+    const put = o => { ui.draft = { ...ui.draft, ...o }; render(); }, p = S.docs.get(d.p) || current(), mins = [...new Set([...MINUTES, d.m])].sort((a, b) => a - b);
+    return [pageTop(d.id ? 'Edit task' : 'New task', true, 'Close without saving'),
+      h('div', { class: 'mid' }, field('task-name', 'Task name', d.t, 80, 'What’s next?', t => put({ t }), saveTask),
+        h('div', { class: 'form' },
+          choice('When', Object.entries(L), d.s, s => put({ s, r: d.r && s === 'today' })),
+          choice('Minutes', mins.map(m => [m, String(m)]), d.m, m => put({ m }), 'nums'),
+          choice('Repeat', [[false, 'Off'], [true, 'Daily']], d.r, r => put({ r, s: r ? 'today' : d.s })),
+          h('div', { class: 'row' }, h('span', null, 'Project'), h('div', null, btn('wide', () => set({ view: 'pick', assign: true }), p.name, { 'aria-label': 'Project: ' + p.name + '. Change' }))))),
+      footer('Save task', saveTask, !R.clean(d.t), d.id && (() => remove(d.id)), true)];
+  };
+
+  const settingsPage = () => [pageTop('Goaly 1.3'),
+    h('div', { class: 'mid set' }, h('h1', { class: 'big' }, 'Settings'),
+      h('div', { class: 'form' },
+        choice('New tasks', MINUTES.map(m => [m, String(m)]), minutes(), dm => S.commit([{ id: 'settings', op: 'put', b: { k: 's', dm, v: R.ALWAYS } }]), 'nums'),
+        h('div', { class: 'row' }, h('span', null, 'Backup'), h('div', null, btn('on', exportAll, 'Export'), btn('on', () => file.click(), 'Import')))),
+      h('p', { class: 'small', role: 'status' }, ui.said || trouble() || 'New tasks start with ' + minutes() + ' minutes. Everything is saved in your Claude account.'))];
+
+  // ---------- Phone ----------
+  const phone = cur => {
+    const w = Math.min(size(), 520), room = w - 50, isToday = ui.tab === 'today';
+    if (ui.view === 'focus') {
+      const f = focusNow(), tall = R.wrap(f.title, fitter(60, 5, room), 9).length > 4, fs = tall ? 46 : 60;
+      return [pageTop(cur.name, true, 'Leave focus'),
+        h('div', { class: 'mid' }, h('h1', { class: 'focus', 'aria-label': f.title }, name(R.wrap(f.title, fitter(fs, 5, room), tall ? 6 : 4), f.share, fs, tall ? 48 : 60, 0)), h('p', { class: 'time' }, f.time)),
+        h('div', { class: 'bar' }, h('div', { class: 'tabs' }, f.acts.map(([c, t, go]) => btn(c, go, t))), f.now && !ui.flash && ring('Task done', () => finish(f.now, f.next), true))];
+    }
+    if (ui.view === 'pick') return [pageTop(ui.assign ? 'Move to' : { today: 'Projects, today', week: 'Projects, this week', backlog: 'Projects, backlog' }[ui.tab]),
+      h('ul', { class: 'list pick' }, projects().map(p => {
+        const on = p.id === (ui.assign ? ui.draft.p : cur.id), l = list(p.id, ui.tab), g = ui.drag && ui.drag.id === p.id ? ui.drag : null, dx = g ? g.dx : 0;
+        return h('li', { key: p.id }, h('button', { type: 'button', class: 'proj', 'aria-pressed': String(on), onclick: () => moved ? null : ui.drag ? set({ drag: null }) : pick(p.id), ...(ui.assign ? {} : { ...swipe(p.id, dx), onkeydown: keys(p.id) }) },
+          h('span', { class: 't ' + (on ? 'gold' : 'plain'), style: dx < 0 ? 'max-width:210px;white-space:nowrap' : 'max-width:' + (w - 110) + 'px' }, p.name), h('span', { class: 'tag' }, ui.assign || dx < 0 ? '' : isToday ? l.filter(done).length + ' of ' + l.length : String(l.length))),
+          !ui.assign && actions(g, dx, p.name, () => openProject(p), () => set({ view: 'ask', ask: p.id, drag: null })));
+      })),
+      !ui.assign && note(''),
+      !ui.assign && h('div', { class: 'bar' }, h('span'), ring('New project', () => openProject(null)))];
+
+    const T = list(cur.id, ui.tab), n = T.filter(done).length, F = Math.round(120 * Math.min(1, w / 390)), big = fitter(F, 5, room)(cur.name);
+    const info = !T.length ? '' : isToday ? n + ' of ' + T.length + ' done' : ui.tab === 'week' ? T.length + ' this week' : T.length + (T.length === 1 ? ' idea' : ' ideas');
+    return [h('header', null, h('span', null, info), h('div', { class: 'top' }, avatar())),
+      h('h1', titleProps(cur), h('button', { type: 'button', draggable: 'false', onclick: () => moved ? null : openPicker(), ...turn(), 'aria-label': cur.name + (info ? ', ' + info : '') + '. Change project' },
+        name(big ? [cur.name] : R.wrap(cur.name, fitter(46, 5, room), 3), isToday ? (T.length ? n / T.length : 0) : null, big ? F : 46, big ? Math.round(F * .783) : 48, big ? -Math.round(F * .058) : -2))),
+      h('ul', { class: 'list', key: 'list' + cur.id + ui.tab }, T.map(t => {
+        const d = done(t), g = ui.drag && ui.drag.id === t.id ? ui.drag : null, dx = g ? g.dx : 0, c = R.chars(t.t), letters = c.filter(x => x !== ' ').length, gold = dx > 0 ? Math.round(Math.min(1, dx / GO) * letters) : 0;
+        let i = 0, cut = 0;
+        while (cut < c.length && (i < gold || c[cut] === ' ') && gold) { if (c[cut] !== ' ') i++; cut++; }
+        return h('li', { key: t.id }, h('span', { class: 'hint', 'aria-hidden': 'true', style: dx > 40 ? null : 'visibility:hidden' }, 'Focus'),
+          h('button', { type: 'button', class: 'task', 'aria-pressed': String(d), onclick: () => moved ? null : ui.drag ? set({ drag: null }) : mark(t, !d), onkeydown: keys(t.id), ...swipe(t.id, dx, d ? null : () => focusOn(t.id)), style: `transform:translateX(${Math.max(0, dx)}px);transition:${g && g.on ? 'none' : EASE}` },
+            h('span', { class: 't', style: (dx < 0 ? 'max-width:210px;white-space:nowrap;' : '') + (d ? 'text-decoration-line:line-through;color:var(--done)' : '') }, h('span', { class: gold ? 'gold' : null }, c.slice(0, gold ? cut : c.length).join('')), gold ? h('span', null, c.slice(cut).join('')) : ''),
+            t.r && dx >= 0 && h('span', { class: 'tag' }, 'Daily')),
+          actions(g, dx, t.t, () => editTask(t), () => remove(t.id)));
+      }), !T.length && !ui.quick && h('li', { class: 'empty' }, 'Nothing here yet.'), h('li', { key: 'quick' }, quickLine(ui.tab, L[ui.tab]))),
+      note(''),
+      ui.quick ? h('div', { class: 'bar', key: 'quickbar' }, btn('quiet', quickDetails, 'More options', hold), h('button', { type: 'button', class: 'ring', 'aria-label': 'Add task', onclick: () => addQuick(true), ...hold }, icon('M5 12.5l4.5 4.5L19 7.5', 20, 2)))
+        : h('nav', { class: 'bar', key: 'nav', 'aria-label': 'Main' }, h('div', { class: 'tabs' }, Object.entries(L).map(([id, t]) => btn(ui.tab === id ? 'plain' : 'quiet', () => set({ tab: id, drag: null }), t, { 'aria-pressed': String(ui.tab === id) }))), ring('New task', () => openQuick(ui.tab)))];
+  };
+  const avatar = () => btn('ava', () => set({ view: 'set', drag: null, said: '' }), h('span', null, 'S'), { 'aria-label': 'Settings' });
+  const openPicker = () => set({ view: 'pick', assign: false, drag: null });
+  const pick = id => { if (ui.assign) return set({ draft: { ...ui.draft, p: id }, assign: false, view: 'edit' }); goTo(id); set({ view: 'list' }); };
+
+  // ---------- Desktop ----------
+  const PLAY = 'M8 5.5v13l10.5-6.5z', PEN = 'M4 20l1-4.5L16 4.5l3.5 3.5L8.5 19zM14 6.5l3.5 3.5', BIN = 'M5 7h14M10 7V4.5h4V7M7 7l.8 12.5h8.4L17 7', PLUS = 'M12 5v14M5 12h14';
+  const tool = (cls, d, label, onclick) => btn(cls, onclick, icon(d, 18, 1.7), { 'aria-label': label, title: label.split(' ')[0] });
+
+  // Type a task straight into a list. Enter adds it and keeps the line open for the next one.
+  const toLine = () => setTimeout(() => { const el = document.getElementById('quick'); if (el) el.scrollIntoView({ block: 'nearest' }); }, 60);
+  const openQuick = s => { set({ quick: { s, t: '' }, drag: null }); type('quick'); toLine(); };
+  const addQuick = more => {
+    const q = ui.quick, t = q && R.clean(q.t);
+    if (!q) return;
+    ui.quick = more && t ? { s: q.s, t: '' } : null;
+    if (!t) return render();
+    change([{ id: newId('t'), op: 'put', b: { k: 't', c: Date.now(), p: current().id, s: q.s, t, m: minutes(), ...place({ s: q.s, r: false, d: '' }) } }], 'Task added');
+    toLine();
+  };
+  const hold = { onpointerdown: e => e.preventDefault() }; // keeps the keyboard open
+  const quickDetails = () => { const q = ui.quick; ui.quick = null; openTask({ id: '', t: q.t, p: current().id, s: q.s, m: minutes(), r: false }); };
+  const quickLine = (s, label) => ui.quick && ui.quick.s === s
+    ? h('div', { class: 'add', key: 'line' }, h('label', { for: 'quick', class: 'hid' }, 'New task in ' + label), h('input', { id: 'quick', maxlength: 80, autocomplete: 'off', enterkeyhint: 'done', placeholder: 'What’s next?', value: ui.quick.t,
+        oninput: e => { ui.quick = { s, t: e.target.value }; }, onkeydown: e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); addQuick(true); } }, onblur: () => addQuick(false) }))
+    : !wide() ? null : h('button', { type: 'button', class: 'add', key: 'add', onclick: () => openQuick(s), 'aria-label': 'Add a task to ' + label }, icon(PLUS, 16, 1.8), 'Add task');
+
+  const desktop = cur => {
+    const z = zoom(), room = Math.min(1200, size() - (size() < 1000 ? 80 : 160));
+    if (ui.view === 'focus') {
+      const f = focusNow(), W = Math.min(860, room), T = Math.round(80 * z), tall = R.wrap(f.title, fitter(T, 4, W), 9).length > 3, fs = tall ? Math.round(56 * z) : T;
+      return [pageTop(cur.name, true, 'Leave focus'),
+        h('main', { class: 'focus' }, h('h1', { 'aria-label': f.title }, name(even(f.title, fs, 4, W, tall ? 5 : 3), f.share, fs, Math.round(fs * 1.04), 0)), h('p', { class: 'time' }, f.time),
+          h('div', { class: 'does' }, f.now && !ui.flash && btn('gold', () => finish(f.now, f.next), 'Done', { 'aria-label': 'Task done' }), f.acts.map(([c, t, go]) => btn(c, go, t))))];
+    }
+    if (ui.view === 'pick') return [pageTop(ui.assign ? 'Move to' : 'Projects'),
+      h('ul', { class: 'pick' }, projects().map(p => { const l = list(p.id, 'today'), on = p.id === (ui.assign ? ui.draft.p : cur.id);
+        return h('li', { key: p.id }, btn('proj ' + (on ? 'gold' : 'plain'), () => pick(p.id), p.name, { 'aria-pressed': String(on) }), h('span', { class: 'tag' }, ui.assign || !l.length ? '' : l.filter(done).length + ' of ' + l.length),
+          !ui.assign && h('span', { class: 'acts' }, tool('', PEN, 'Edit ' + p.name, () => openProject(p)), tool('del', BIN, 'Delete ' + p.name, () => set({ view: 'ask', ask: p.id })))); })),
+      !ui.assign && h('button', { type: 'button', class: 'add', onclick: () => openProject(null), 'aria-label': 'New project' }, icon(PLUS, 16, 1.8), 'New project'),
+      !ui.assign && note('')];
+
+    const T = list(cur.id, 'today'), n = T.filter(done).length, F = Math.round(112 * z), M = Math.round(64 * z), W = room - 150, big = fitter(F, 4, W)(cur.name), info = T.length ? n + ' of ' + T.length + ' done' : '';
+    return [h('div', { class: 'top', key: 'top' }, n < T.length && btn('go', () => { ui.tab = 'today'; focusOn(T.find(t => !done(t)).id); }, 'Focus', { title: 'Press F' }), avatar()),
+      h('h1', titleProps(cur), h('button', { type: 'button', draggable: 'false', onclick: () => moved ? null : openPicker(), ...turn(), title: 'Change project', 'aria-label': cur.name + (info ? ', ' + info : '') + '. Change project' },
+        name(big ? [cur.name] : R.wrap(cur.name, fitter(M, 4, W), 2), T.length ? n / T.length : 0, big ? F : M, Math.round(big ? .8 * F : 1.04 * M), -Math.round((big ? F : M) * .05)))),
+      h('main', { class: 'cols' }, Object.entries(L).map(([s, label]) => { const l = list(cur.id, s);
+        return h('section', { key: s, class: s + (ui.onto === s ? ' onto' : ''), ondragover: e => { if (!held) return; e.preventDefault(); if (ui.onto !== s) set({ onto: s }); },
+          ondrop: e => { e.preventDefault(); const t = S.docs.get(held), id = held; held = ''; ui.onto = ''; if (t && t.s !== s) { change([{ id, op: 'merge', b: { s, ...place({ ...t, s }) } }], 'Moved to ' + label); } else render(); } },
+          h('h2', { class: 'head' }, h('span', null, label), l.length > 0 && h('span', { class: 'n' }, s === 'today' ? n + ' of ' + l.length : String(l.length))),
+          h('ul', null, l.map(t => { const d = done(t);
+            return h('li', { key: t.id, draggable: 'true', ondragstart: e => { held = t.id; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', t.t); }, ondragend: () => { held = ''; set({ onto: '' }); } },
+              h('button', { type: 'button', class: 'task' + (d ? ' did' : ''), 'aria-pressed': String(d), onclick: () => mark(t, !d) }, h('span', { class: 't' }, t.t), t.r && h('span', { class: 'tag' }, 'Daily')),
+              h('div', { class: 'acts' }, !d && tool('gold', PLAY, 'Focus on ' + t.t, () => { ui.tab = s; focusOn(t.id); }), tool('', PEN, 'Edit ' + t.t, () => { editTask(t); }), tool('del', BIN, 'Delete ' + t.t, () => { remove(t.id); }))); })),
+          quickLine(s, label)); })),
+      h('div', { class: 'bar' }, note(''))];
+  };
+
+  // ---------- Drawing ----------
+  let wasSmall = false;
+  function render() {
+    const big = wide(), cls = big ? 'dk' : 'ph', all = projects();
+    let page;
+    if (!S.ready) {
+      const t = S.problem === 'lost' ? 'Goaly can’t open your tasks here. Sign in to Claude and open it again.' : S.problem ? 'Can’t reach your tasks yet. Still trying.' : wasSmall ? 'Opening…' : '';
+      page = [h('header', null, h('span', { role: 'status' }, t))];
+    } else if (ui.view === 'set') page = settingsPage();
+    else if (ui.view === 'replace') { const n = k => [...ui.file.values()].filter(b => b.k === k).length;
+      page = question('Import', 'Replace everything?', 'The backup has ' + (n('p') === 1 ? '1 project' : n('p') + ' projects') + ' and ' + many(n('t')) + '. What you have now goes away.', 'Replace', replaceAll); }
+    else if (!all.length) page = projectPage(ui.view === 'proj' && ui.pd ? ui.pd : ui.pd = { id: '', t: ui.pd && !ui.pd.id ? ui.pd.t : '' });
+    else if (ui.view === 'proj' && ui.pd) page = projectPage(ui.pd);
+    else if (ui.view === 'ask' && S.docs.has(ui.ask)) { const n = tasks(ui.ask).length; page = question('Delete project', 'Delete ' + S.docs.get(ui.ask).name + '?', !n ? 'It has no tasks.' : n === 1 ? 'Its 1 task goes too.' : 'Its ' + n + ' tasks go too.', 'Delete', () => removeProject(ui.ask)); }
+    else if (ui.view === 'edit' && ui.draft) page = taskPage(ui.draft);
+    else { if (ui.view === 'ask') ui.view = 'pick'; if (ui.view === 'edit' || ui.view === 'proj') ui.view = 'list'; page = (big ? desktop : phone)(current()); }
+    if (S.ready && !all.length && (ui.view === 'set' || ui.view === 'replace') === false && ui.toast) page.splice(-1, 0, note(''));
+    window.draw(root, [h('div', { class: cls + (!big && ui.quick ? ' typing' : '') + (big && S.ready && ((ui.view !== 'list' && ui.view !== 'focus') || !all.length) ? ' sheet' : ''), key: cls + (S.ready ? ui.view : 'wait') }, page)]);
+    keepDraft();
+  }
+
+  // A half-written task survives a reload, an update of Goaly or a press on Back.
+  let kept = '';
+  const draftNow = () => ui.view === 'edit' && ui.draft ? { view: 'edit', draft: ui.draft, tab: ui.tab } : ui.view === 'proj' && ui.pd ? { view: 'proj', pd: ui.pd, tab: ui.tab } : null;
+  const keepDraft = () => { if (!S.ready) return; const d = draftNow(), s = JSON.stringify(d); if (s !== kept) { kept = s; mem.set('draft', d && { ...d, at: Date.now() }); } };
+
+  let restored = false;
+  const restore = () => {
+    restored = true;
+    const f = mem.get('focus'), d = mem.get('draft'), n = Date.now();
+    if (f && f.id && n - (f.at || n) < 12 * 3600e3 && S.docs.has(f.id) && !done(S.docs.get(f.id)) && S.docs.has(f.p)) {
+      goTo(f.p); Object.assign(ui, { tab: S.docs.get(f.id).s, view: 'focus', focus: { id: f.id, acc: f.acc || 0, at: f.at || 0 } });
+    } else { mem.set('focus', null); if (d && n - d.at < 1800e3 && (d.draft ? d.draft.t.trim() && (!d.draft.id || S.docs.has(d.draft.id)) : d.pd && d.pd.t.trim())) { const { at, ...o } = d; Object.assign(ui, o); } }
+  };
+  S.onchange = () => { if (S.ready && !restored) restore(); render(); };
+
+  setInterval(() => {
+    const d = R.dayKey(Date.now());
+    if (d !== today) { today = d; render(); } else if (ui.view === 'focus' && ui.focus && ui.focus.at && !ui.flash) render();
+  }, 1000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { today = R.dayKey(Date.now()); render(); } });
+  addEventListener('keydown', e => {
+    if (!wide() || !S.ready || ui.view !== 'list' || ui.quick || e.ctrlKey || e.metaKey || e.altKey || e.repeat || !projects().length || /^(INPUT|TEXTAREA)$/.test(e.target.tagName)) return;
+    const k = e.key.toLowerCase(), t = list(current().id, 'today').find(x => !done(x));
+    if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') return step(e.key === 'ArrowRight' ? 1 : -1);
+    if (k === 'n') { e.preventDefault(); openQuick('today'); } else if (k === 'p') { e.preventDefault(); openPicker(); } else if (k === 'f' && t) { ui.tab = 'today'; focusOn(t.id); }
+  });
+  addEventListener('keydown', e => { if (e.key === 'Escape') { if (ui.quick) set({ quick: null }); else if (ui.drag) set({ drag: null }); else if (ui.view !== 'list' && projects().length) close(); } });
+  addEventListener('resize', () => { if (ui.quick) toLine(); }); // the phone keyboard just opened
+  let lastW = 0;
+  new ResizeObserver(() => { const w = size(); if (w !== lastW) { lastW = w; ui.drag = null; render(); } }).observe(root);
+  if (document.fonts) document.fonts.load('600 60px Geist').then(render, () => {});
+  setTimeout(() => { wasSmall = true; if (!S.ready) render(); }, 700);
+  render();
+  S.start();
+}
