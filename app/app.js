@@ -303,7 +303,7 @@
             h('span', { class: 't', style: (dx < 0 ? 'max-width:210px;white-space:nowrap;' : '') + (d ? 'text-decoration-line:line-through;color:var(--done)' : '') }, h('span', { class: gold ? 'gold' : null }, c.slice(0, gold ? cut : c.length).join('')), gold ? h('span', null, c.slice(cut).join('')) : ''),
             t.r && dx >= 0 && h('span', { class: 'tag' }, 'Daily')),
           actions(g, dx, t.t, () => editTask(t), () => remove(t.id)));
-      }), !T.length && !ui.quick && h('li', { class: 'empty' }, 'Nothing here yet.'), h('li', { key: 'quick' }, quickLine(ui.tab, L[ui.tab]))),
+      }), !T.length && !ui.quick && h('li', { class: 'empty' }, 'Nothing here yet.'), ui.quick && h('li', { key: 'quick' }, quickLine(ui.tab, L[ui.tab]))),
       note(''),
       ui.quick ? h('div', { class: 'bar', key: 'quickbar' }, btn('quiet', quickDetails, 'More options', hold), h('button', { type: 'button', class: 'ring', 'aria-label': 'Add task', onclick: () => addQuick(true), ...hold }, icon('M5 12.5l4.5 4.5L19 7.5', 20, 2)))
         : h('nav', { class: 'bar', key: 'nav', 'aria-label': 'Main' }, h('div', { class: 'tabs' }, Object.entries(L).map(([id, t]) => btn(ui.tab === id ? 'plain' : 'quiet', () => set({ tab: id, drag: null }), t, { 'aria-pressed': String(ui.tab === id) }))), ring('New task', () => openQuick(ui.tab)))];
