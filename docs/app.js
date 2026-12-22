@@ -263,7 +263,7 @@
       footer('Save task', saveTask, !R.clean(d.t), d.id && (() => remove(d.id)), true)];
   };
 
-  const settingsPage = () => [pageTop('Goaly 1.3.1'),
+  const settingsPage = () => [pageTop('Goaly 1.3.2'),
     h('div', { class: 'mid set' }, h('h1', { class: 'big' }, 'Settings'),
       h('div', { class: 'form' },
         choice('New tasks', MINUTES.map(m => [m, String(m)]), minutes(), dm => S.commit([{ id: 'settings', op: 'put', b: { k: 's', dm, v: R.ALWAYS } }]), 'nums'),
