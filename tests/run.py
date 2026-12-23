@@ -7,7 +7,7 @@ with sync_playwright() as pw:
     B=lambda s:{k:round(v,1) for k,v in p.locator(s).first.bounding_box().items()}
     print('name',B('.name'),'task',B('.task'),'nav',B('nav'),'ring',B('.ring'))
     p.click('.task:has-text("Fix the signup")');p.wait_for_timeout(150);assert srv(p,'t_2')['d']==T and srv(p,'t_2')['v']==T
-    assert p.locator('header').inner_text().startswith('2 of 4');p.click('.task:has-text("Fix the signup")');p.wait_for_timeout(150);assert srv(p,'t_2')['d']==''
+    assert p.locator('.count').inner_text().startswith('2 of 4');p.click('.task:has-text("Fix the signup")');p.wait_for_timeout(150);assert srv(p,'t_2')['d']==''
     pull(p,'Reply to beta',95);shot(p,'SwipeFocus');p.mouse.up();p.wait_for_timeout(300);assert p.locator('.task').count()==4  # not far enough
     pull(p,'Fix the signup',-100);p.mouse.up();shot(p,'SwipeEdit');assert srv(p,'t_2')['d']==''
     p.click('[aria-label="Edit Fix the signup bug"]');shot(p,'TaskEdit')
@@ -39,7 +39,7 @@ with sync_playwright() as pw:
     k=p.evaluate("()=>[...__srv].find(x=>x[1].t==='Water plants')");assert k[1]['r'] and k[1]['s']=='today'
     p.click('nav >> text=Today');p.click('.task:has-text("Water")');p.wait_for_timeout(200);shot(p,'Daily')
     # tomorrow: done ones leave, daily comes back
-    p.evaluate("()=>{const n=Date.now;Date.now=()=>n()+24*3600000}");p.wait_for_timeout(1200);assert p.locator('.task').all_inner_texts()[0].startswith('Water') and p.locator('.task').count()==1 and p.locator('header').inner_text().startswith('0 of 1')
+    p.evaluate("()=>{const n=Date.now;Date.now=()=>n()+24*3600000}");p.wait_for_timeout(1200);assert p.locator('.task').all_inner_texts()[0].startswith('Water') and p.locator('.task').count()==1 and p.locator('.count').inner_text().startswith('0 of 1')
     p.reload();p.wait_for_timeout(400)
     # projects
     p.click('.title button');shot(p,'FinalPicker');pull(p,'DJ',-100);p.mouse.up();shot(p,'ProjectSwipe');p.click('[aria-label="Edit DJ"]');shot(p,'ProjectEdit')

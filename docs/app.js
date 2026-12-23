@@ -263,7 +263,7 @@
       footer('Save task', saveTask, !R.clean(d.t), d.id && (() => remove(d.id)), true)];
   };
 
-  const settingsPage = () => [pageTop('Goaly 1.3.2'),
+  const settingsPage = () => [pageTop('Goaly 1.4'),
     h('div', { class: 'mid set' }, h('h1', { class: 'big' }, 'Settings'),
       h('div', { class: 'form' },
         choice('New tasks', MINUTES.map(m => [m, String(m)]), minutes(), dm => S.commit([{ id: 'settings', op: 'put', b: { k: 's', dm, v: R.ALWAYS } }]), 'nums'),
@@ -291,9 +291,9 @@
 
     const T = list(cur.id, ui.tab), n = T.filter(done).length, F = Math.round(120 * Math.min(1, w / 390)), big = fitter(F, 5, room)(cur.name);
     const info = !T.length ? '' : isToday ? n + ' of ' + T.length + ' done' : ui.tab === 'week' ? T.length + ' this week' : T.length + (T.length === 1 ? ' idea' : ' ideas');
-    return [h('header', null, h('span', null, info), h('div', { class: 'top' }, avatar())),
-      h('h1', titleProps(cur), h('button', { type: 'button', draggable: 'false', onclick: () => moved ? null : openPicker(), ...turn(), 'aria-label': cur.name + (info ? ', ' + info : '') + '. Change project' },
+    return [h('h1', titleProps(cur), h('button', { type: 'button', draggable: 'false', onclick: () => moved ? null : openPicker(), ...turn(), 'aria-label': cur.name + (info ? ', ' + info : '') + '. Change project' },
         name(big ? [cur.name] : R.wrap(cur.name, fitter(46, 5, room), 3), isToday ? (T.length ? n / T.length : 0) : null, big ? F : 46, big ? Math.round(F * .783) : 48, big ? -Math.round(F * .058) : -2))),
+      h('p', { class: 'count', key: 'count' }, info),
       h('ul', { class: 'list', key: 'list' + cur.id + ui.tab }, T.map(t => {
         const d = done(t), g = ui.drag && ui.drag.id === t.id ? ui.drag : null, dx = g ? g.dx : 0, c = R.chars(t.t), letters = c.filter(x => x !== ' ').length, gold = dx > 0 ? Math.round(Math.min(1, dx / GO) * letters) : 0;
         let i = 0, cut = 0;
@@ -306,7 +306,7 @@
       }), !T.length && !ui.quick && h('li', { class: 'empty' }, 'Nothing here yet.'), ui.quick && h('li', { key: 'quick' }, quickLine(ui.tab, L[ui.tab]))),
       note(''),
       ui.quick ? h('div', { class: 'bar', key: 'quickbar' }, btn('quiet', quickDetails, 'More options', hold), h('button', { type: 'button', class: 'ring', 'aria-label': 'Add task', onclick: () => addQuick(true), ...hold }, icon('M5 12.5l4.5 4.5L19 7.5', 20, 2)))
-        : h('nav', { class: 'bar', key: 'nav', 'aria-label': 'Main' }, h('div', { class: 'tabs' }, Object.entries(L).map(([id, t]) => btn(ui.tab === id ? 'plain' : 'quiet', () => set({ tab: id, drag: null }), t, { 'aria-pressed': String(ui.tab === id) }))), ring('New task', () => openQuick(ui.tab)))];
+        : h('nav', { class: 'bar', key: 'nav', 'aria-label': 'Main' }, h('div', { class: 'tabs' }, Object.entries(L).map(([id, t]) => btn(ui.tab === id ? 'plain' : 'quiet', () => set({ tab: id, drag: null }), t, { 'aria-pressed': String(ui.tab === id) }))), h('div', { class: 'ends' }, ring('New task', () => openQuick(ui.tab)), avatar()))];
   };
   const avatar = () => btn('ava', () => set({ view: 'set', drag: null, said: '' }), h('span', null, 'S'), { 'aria-label': 'Settings' });
   const openPicker = () => set({ view: 'pick', assign: false, drag: null });

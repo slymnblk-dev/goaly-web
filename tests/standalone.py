@@ -15,7 +15,7 @@ try:
     p.click('.ava');p.wait_for_timeout(150);p.click('.x');p.wait_for_timeout(250);assert p.evaluate('history.state')is None
     p.click('.task >> nth=0');p.click('[aria-label="New task"]');p.click('text=More options');p.wait_for_timeout(100);p.click('.wide');p.wait_for_timeout(100);p.go_back();p.wait_for_timeout(250);assert p.locator('#task-name').count()==1;p.go_back();p.wait_for_timeout(250);assert p.locator('.task').count()==2
     # two tabs
-    q=c.new_page();q.goto(U);q.wait_for_timeout(300);q.click('.task >> nth=1');p.wait_for_timeout(300);assert p.locator('header').inner_text().startswith('2 of 2');q.close()
+    q=c.new_page();q.goto(U);q.wait_for_timeout(300);q.click('.task >> nth=1');p.wait_for_timeout(300);assert p.locator('.count').inner_text().startswith('2 of 2');q.close()
     # backup out and in, from the artifact's format
     p.click('.ava')
     with p.expect_download() as d:p.click('text=Export')

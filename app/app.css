@@ -45,13 +45,18 @@ header .x{width:44px;height:44px;margin-right:-12px;display:flex;align-items:cen
 
 /* Phone */
 .ph{height:100vh;height:100dvh;max-width:520px;margin:0 auto;position:relative;overflow:hidden;display:flex;flex-direction:column;padding:clamp(10px,calc(100dvh - 788px),56px) 24px clamp(14px,calc(100dvh - 808px),36px)}
-.ph .top{gap:8px;margin-right:-7px}
-.ph .ava span{width:30px;height:30px}
-.ph .ring{width:44px;height:44px}
+.ph .ava span{width:34px;height:34px}
+/* The circle is 34, the touch area stays 44 */
+.ph .ring{width:44px;height:44px;border:0;position:relative}
+.ph .ring::before{content:'';position:absolute;inset:5px;border:1px solid var(--ring);border-radius:50%}
+.ph .ring svg{width:16px;height:16px}
+.ph .bar>.ring{margin-right:-5px}
 .ph .name{letter-spacing:-.05em}
-.ph .title{margin:36px 0 0;height:144px;flex:none}
-.ph .title button{width:100%;height:144px;display:flex;align-items:flex-end}
-.ph .list{flex:1;min-height:0;margin:40px -24px 16px;padding-bottom:48px;overflow:hidden auto;scrollbar-width:none}
+.ph .title{margin:0;flex:none}
+.ph .count{flex:none;margin-top:12px;min-height:20px;font-size:14px;line-height:20px;color:var(--quiet)}
+.ph .ends{display:flex;align-items:center;gap:2px;margin-right:-5px}
+.ph .title button{width:100%;display:block}
+.ph .list{flex:1;min-height:0;margin:28px -24px 16px;padding-bottom:48px;overflow:hidden auto;scrollbar-width:none}
 .ph .list::-webkit-scrollbar{display:none}
 .ph .list.pick{margin-top:32px}
 .ph li{position:relative;overflow:hidden}
@@ -74,7 +79,7 @@ header .x{width:44px;height:44px;margin-right:-12px;display:flex;align-items:cen
 .ph .add input{width:100%;height:58px;padding:0;border:0;outline:none;background:transparent;color:var(--ink);caret-color:var(--gold);font:500 22px/28px Geist,Inter,system-ui,sans-serif;letter-spacing:-.02em}
 .ph .add input{scroll-margin-bottom:56px}
 .ph .add input::placeholder{color:var(--rest);opacity:1}
-@media(max-height:520px){.ph.typing .title{display:none}.ph.typing .list{margin-top:8px}}
+@media(max-height:520px){.ph.typing .title,.ph.typing .count{display:none}.ph.typing .list{margin-top:8px}}
 .ph .mid{flex:1;min-height:0;overflow:hidden auto;scrollbar-width:none;margin:0 -24px;padding:0 24px}
 .ph .form{margin-top:28px}
 .ph .set .form{margin-top:40px}
@@ -83,8 +88,9 @@ header .x{width:44px;height:44px;margin-right:-12px;display:flex;align-items:cen
 .ph .info.l{font-size:22px;line-height:28px;font-weight:500;letter-spacing:-.02em}
 .ph .small{margin-top:20px}
 .ph .focus{margin:44px 0 0 -3px}
-@media(max-height:720px){.ph .title{margin-top:14px}.ph .list{margin-top:24px}.ph .big,.ph textarea,.ph .focus{margin-top:20px}.ph .form{margin-top:16px}}
+@media(max-height:720px){.ph .list{margin-top:18px}.ph .big,.ph textarea,.ph .focus{margin-top:20px}.ph .form{margin-top:16px}}
 @media(max-height:460px){.ph textarea{margin-top:4px}}
+@media(max-width:350px){.ph .tabs{gap:15px}}
 
 /* Desktop */
 .dk{position:relative;min-height:100vh;min-height:100dvh;display:flex;flex-direction:column;padding:56px max(80px,calc((100% - 1200px)/2)) 0}
