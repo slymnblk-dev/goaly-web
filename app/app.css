@@ -19,7 +19,6 @@ textarea::placeholder{color:var(--rest);opacity:1}
 header{flex:none;display:flex;align-items:center;justify-content:space-between;height:44px;font-size:14px;color:var(--quiet)}
 header .x{width:44px;height:44px;margin-right:-12px;display:flex;align-items:center;justify-content:center;color:var(--quiet)}
 .top{display:flex;align-items:center}
-.top .go{height:44px;padding:0 8px;font-weight:500;color:var(--ink)}
 .ava{width:44px;height:44px;display:flex;align-items:center;justify-content:center}
 .ava span{border-radius:50%;background:var(--ava);color:var(--ink);display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:600}
 .ring{flex:none;border-radius:50%;border:1px solid var(--ring);display:flex;align-items:center;justify-content:center;color:var(--gold)}
@@ -95,7 +94,6 @@ header .x{width:44px;height:44px;margin-right:-12px;display:flex;align-items:cen
 /* Desktop */
 .dk{--air:clamp(48px,calc(56px + (100dvh - 700px)*.2),96px);position:relative;min-height:100vh;min-height:100dvh;display:flex;flex-direction:column;padding:var(--air) max(80px,calc((100% - 1200px)/2)) 0}
 .dk .top{position:absolute;z-index:1;top:calc(var(--air) - 20px);right:max(80px,calc((100% - 1200px)/2));gap:12px;margin-right:-6px;font-size:14px}
-.dk .top .go:hover{color:var(--gold)}
 .dk .ava span{width:32px;height:32px}
 .dk .name{letter-spacing:-.04em}
 .dk .title{display:flex;align-items:flex-end}
@@ -128,6 +126,13 @@ header .x{width:44px;height:44px;margin-right:-12px;display:flex;align-items:cen
 .dk .does{display:flex;align-items:center;gap:32px;margin-top:36px;font-size:16px;font-weight:500}
 .dk .does button{height:44px}.dk .does .end{margin-left:auto}.dk .does .quiet:hover{color:var(--ink)}
 
+/* "Add task" leaves after 3 seconds and comes back while you point at its list. Touch screens can't point, so there it stays */
+@media(hover:hover){
+.dk .cols button.add{animation:leave .4s 3s forwards}
+.dk section:hover button.add,.dk .cols button.add:focus-visible{animation:none}
+}
+@keyframes leave{to{opacity:0}}
+
 /* Desktop pages: one calm column in the middle */
 .sheet{padding:clamp(28px,13vh,150px) max(40px,calc((100% - 560px)/2)) 40px}
 .sheet .big,.sheet textarea{margin:28px 0 0 -2px;font-size:48px;line-height:52px;font-weight:600;letter-spacing:-.04em;overflow-wrap:anywhere}
@@ -151,3 +156,4 @@ header .x{width:44px;height:44px;margin-right:-12px;display:flex;align-items:cen
 @media(max-width:999px){.dk{padding-left:40px;padding-right:40px}.dk .top{right:40px}.dk .cols{gap:0 32px;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) minmax(0,1fr)}.dk .today .task,.dk .today .add input{font-size:19px;line-height:26px}.sheet{padding-left:max(40px,calc((100% - 560px)/2));padding-right:max(40px,calc((100% - 560px)/2))}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 @media(max-width:999px){.dk{padding-left:40px;padding-right:40px}.dk .cols{gap:40px 28px}}
+@media(prefers-reduced-motion:reduce) and (hover:hover){.dk .cols section:not(:hover) button.add:not(:focus-visible){animation:leave .01s 3s forwards!important}}

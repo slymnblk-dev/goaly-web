@@ -20,5 +20,5 @@ with sync_playwright() as pw:
     d=ctx(b,1440,900,seed);d.keyboard.press('ArrowRight');assert name(d)=='DJ';d.keyboard.press('ArrowLeft');d.keyboard.press('ArrowLeft');assert name(d)==W
     d.keyboard.press('n');d.keyboard.type('ab');d.keyboard.press('ArrowLeft');assert name(d)==W;d.keyboard.press('Escape')
     d.mouse.move(400,150);d.mouse.down();d.mouse.move(200,152,steps=6);d.mouse.up();d.wait_for_timeout(300);assert name(d)=='SaaS' and d.locator('.pick').count()==0;d.click('h1 button');assert d.locator('.pick').count()==1
-    d.keyboard.press('Escape');d.click('.ava');assert d.locator('.set').count()==1;d.keyboard.press('Escape');d.click('.top .go');assert d.locator('.time').count()==1 # the name must not cover these
+    d.keyboard.press('Escape');d.click('.ava');assert d.locator('.set').count()==1;d.keyboard.press('Escape');d.keyboard.press('f');assert d.locator('.time').count()==1 # the name must not cover these
     assert not p.errs+o.errs+d.errs,(p.errs,o.errs,d.errs);print('title swipe ok');b.close()

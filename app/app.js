@@ -263,7 +263,7 @@
       footer('Save task', saveTask, !R.clean(d.t), d.id && (() => remove(d.id)), true)];
   };
 
-  const settingsPage = () => [pageTop('Goaly 1.4.2'),
+  const settingsPage = () => [pageTop('Goaly 1.4.3'),
     h('div', { class: 'mid set' }, h('h1', { class: 'big' }, 'Settings'),
       h('div', { class: 'form' },
         choice('New tasks', MINUTES.map(m => [m, String(m)]), minutes(), dm => S.commit([{ id: 'settings', op: 'put', b: { k: 's', dm, v: R.ALWAYS } }]), 'nums'),
@@ -352,7 +352,7 @@
     const T = list(cur.id, 'today'), n = T.filter(done).length, F = Math.round(112 * z), W = room - 150, tall = Math.round(.8 * F), big = fitter(F, 4, W)(cur.name),
       // Every name keeps to the same height, so the lists never move when the project changes
       M = [64, 56, 48].map(x => Math.round(x * z)).find(x => fitter(x, 4, W)(cur.name)) || Math.floor(tall / 2 / 1.04), info = T.length ? n + ' of ' + T.length + ' done' : '';
-    return [h('div', { class: 'top', key: 'top' }, n < T.length && btn('go', () => { ui.tab = 'today'; focusOn(T.find(t => !done(t)).id); }, 'Focus', { title: 'Press F' }), avatar()),
+    return [h('div', { class: 'top', key: 'top' }, avatar()),
       h('h1', titleProps(cur, tall), h('button', { type: 'button', draggable: 'false', onclick: () => moved ? null : openPicker(), ...turn(), title: 'Change project', 'aria-label': cur.name + (info ? ', ' + info : '') + '. Change project' },
         name(big ? [cur.name] : R.wrap(cur.name, fitter(M, 4, W), 2), T.length ? n / T.length : 0, big ? F : M, Math.round(big ? .8 * F : 1.04 * M), -Math.round((big ? F : M) * .05)))),
       h('main', { class: 'cols' }, Object.entries(L).map(([s, label]) => { const l = list(cur.id, s);
