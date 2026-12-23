@@ -1,5 +1,5 @@
 // Newest version when online, the saved copy when offline or slow.
-const CACHE = 'goaly-97b3753c8e', FILES = ["./", "app.css", "app.js", "geist-latin-ext.woff2", "geist-latin.woff2", "icon-192.png", "icon-512.png", "index.html", "manifest.webmanifest", "pwa.js", "rules.js", "store.js", "view.js"];
+const CACHE = 'goaly-589664dfe4', FILES = ["./", "app.css", "app.js", "geist-latin-ext.woff2", "geist-latin.woff2", "icon-192.png", "icon-512.png", "index.html", "manifest.webmanifest", "pwa.js", "rules.js", "store.js", "view.js"];
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith('goaly-') && k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', e => {

@@ -5,6 +5,7 @@ part=lambda p:p.evaluate("()=>{const l=document.querySelector('.line');return l.
 text=lambda p:p.locator('.time').inner_text().replace('\n',' ')
 near=lambda a,b:abs(a-b)<.012
 def tap(p,s):p.mouse.move(5,5);p.mouse.move(50,50);p.click(s)  # moving the mouse brings the buttons back
+gold=lambda p:p.evaluate("()=>{const n=c=>document.querySelectorAll('.name .'+c).length;return n('gold')/(n('gold')+n('rest'))}")  # the part of the name that is gold
 with sync_playwright() as pw:
     b=pw.chromium.launch()
     for touch,w,H in((True,384,832),(False,1440,900)):
@@ -12,13 +13,14 @@ with sync_playwright() as pw:
         if touch:pull(p,'Fix the signup',130);p.mouse.up()
         else:p.hover('.task:has-text("Fix the signup")');p.click('[aria-label="Focus on Fix the signup bug"]')
         p.wait_for_timeout(1000);assert part(p)<.01 and text(p)=='25 min left 25 min',(part(p),text(p))
-        assert p.locator('.name .gold').count()==0 and p.locator('.name .plain').count()>0   # the name stays plain
-        fwd(p,10);assert near(part(p),.4) and text(p)=='15 min left 25 min',(part(p),text(p));shot(p,f'Line{w}')
+        assert gold(p)<.1 and p.locator('.name .plain').count()==0
+        fwd(p,10);assert abs(gold(p)-.4)<.06,gold(p)
+        assert near(part(p),.4) and text(p)=='15 min left 25 min',(part(p),text(p));shot(p,f'Line{w}')
         a,c=p.locator('.line').bounding_box(),p.locator('.time').bounding_box();assert abs(a['x']-c['x'])<1 and abs(a['width']-c['width'])<1
         tap(p,'text=Pause');fwd(p,8);assert near(part(p),.4) and p.locator('.line.paused').count()==1;shot(p,f'LinePaused{w}')
         p.reload();p.wait_for_timeout(1500);assert near(part(p),.4) and p.locator('.line.paused').count()==1  # paused survives a restart
         tap(p,'text=Resume');assert p.locator('.line.paused').count()==0
-        fwd(p,40);assert part(p)>.99 and 'Time’s up' in text(p) and p.locator('.all').count()==0;shot(p,f'LineUp{w}')
+        fwd(p,40);assert gold(p)==1 and part(p)>.99 and 'Time’s up' in text(p) and p.locator('.all').count()==0;shot(p,f'LineUp{w}')
         tap(p,'text=Skip');p.wait_for_timeout(300);assert part(p)<.05                      # the next task starts empty, without running back
         tap(p,'[aria-label="Task done"]');p.wait_for_timeout(1000);assert part(p)>.99 and text(p)=='Done' and p.locator('.name .rest,.name .plain').count()==0;p.wait_for_timeout(800)
         for _ in range(2):tap(p,'[aria-label="Task done"]');p.wait_for_timeout(1600)
