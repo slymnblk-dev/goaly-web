@@ -269,7 +269,7 @@
       footer('Save task', saveTask, !R.clean(d.t), d.id && (() => remove(d.id)), true)];
   };
 
-  const settingsPage = () => [pageTop('Goaly 1.9'),
+  const settingsPage = () => [pageTop('Goaly 1.9.1'),
     h('div', { class: 'mid set' }, h('h1', { class: 'big' }, 'Settings'),
       h('div', { class: 'form' },
         choice('New tasks', MINUTES.map(m => [m, String(m)]), minutes(), dm => S.commit([{ id: 'settings', op: 'put', b: { k: 's', dm, v: R.ALWAYS } }]), 'nums'),
@@ -436,6 +436,8 @@
     if (k === 'n') { e.preventDefault(); openQuick(s); } else if (k === 'p') { e.preventDefault(); openPicker(); } else if (k === 'f' && t) { ui.tab = s; focusOn(t.id); }
   });
   addEventListener('keydown', e => { if (e.key === 'Escape') { if (ui.quick) set({ quick: null }); else if (ui.solo && wide() && ui.view === 'list') showOnly(''); else if (ui.drag) set({ drag: null }); else if (ui.view !== 'list' && projects().length) close(); } });
+  // After a mouse click no button keeps the keyboard outline, so the next key doesn't draw a box around it.
+  addEventListener('click', e => { const el = document.activeElement; if (e.detail && wide() && el && el.tagName === 'BUTTON') el.blur(); });
   // Desktop focus: after 3 seconds without the mouse or a key, only the task and its time stay (see .still in app.css).
   let stillTimer, mouse = '';
   const wake = () => { root.classList.remove('still'); clearTimeout(stillTimer); stillTimer = setTimeout(() => root.classList.add('still'), 3000); };

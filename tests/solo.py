@@ -12,6 +12,9 @@ with sync_playwright() as pw:
     assert d.locator('.today .head').inner_text().split()==['Today','1','of','4','All','lists'];assert d.evaluate("()=>getComputedStyle(document.querySelector('.today .t')).fontSize")=='26px'
     d.keyboard.press('Tab');assert d.evaluate("()=>!!document.activeElement.closest('.today')||!document.activeElement.closest('section')")  # hidden lists can't be reached
     d.click('.today .head button');w(700);assert seen()==allof and [X('.'+s) for s in allof]==before and d.locator('.back').count()==0
+    box=lambda:d.evaluate("()=>document.querySelectorAll('button:focus-visible').length")
+    d.click('.today .head button');d.keyboard.press('Escape');w(700);assert seen()==allof and box()==0        # no gold box after a mouse click
+    d.keyboard.press('Tab');assert box()==1;d.mouse.click(700,880)                                            # with the keyboard it still shows
     d.click('.week .head button');w(700);assert seen()==['week'] and X('.week .task')==120
     d.keyboard.press('n');d.keyboard.type('Added alone');d.keyboard.press('Enter');d.keyboard.press('Escape');w(200);assert d.evaluate("()=>[...__srv].some(x=>x[1].t==='Added alone'&&x[1].s==='week')") and on()=='Week' # Esc first only leaves typing
     d.reload();w(500);assert seen()==['week']                                          # remembered
