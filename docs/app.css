@@ -102,7 +102,7 @@ header .x{width:44px;height:44px;margin-right:-12px;display:flex;align-items:cen
 .dk .ava span{width:32px;height:32px}
 .dk .name{letter-spacing:-.04em}
 .dk .title{display:flex;align-items:flex-end}
-.dk .cols{margin-top:72px;display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr) minmax(0,1fr);gap:0 64px}
+.dk .cols{margin-top:72px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1.5fr);gap:0 64px}
 .dk section{min-width:0;min-height:45vh;padding-bottom:40px}
 .dk .head button{display:flex;gap:10px;padding:6px 0;margin:-6px 0;transition:color .15s}.dk .head button:hover{color:var(--ink)}
 .dk .head{margin-bottom:12px;font-size:14px;line-height:20px;font-weight:500;color:var(--quiet);transition:color .15s}
@@ -168,10 +168,12 @@ header .x{width:44px;height:44px;margin-right:-12px;display:flex;align-items:cen
 .sheet .note{margin-top:auto}
 .dk .focus{margin:auto;width:100%;max-width:860px;padding-bottom:72px}
 .dk .focus .line{margin-top:44px;max-width:640px}.dk .focus .line+.time{max-width:640px}
+.dk header,.dk .focus .does{transition:opacity .4s}
+.still .run{cursor:none}.still .run header,.still .run .does{opacity:0;pointer-events:none}
 .dk .focus .does{margin-top:44px}
 .dk header{margin-top:-20px}
 .sheet header{margin-top:0}
-@media(max-width:999px){.dk{padding-left:40px;padding-right:40px}.dk .top{right:40px}.dk .cols{gap:0 32px;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) minmax(0,1fr)}.dk .today .task,.dk .today .add input{font-size:19px;line-height:26px}.sheet{padding-left:max(40px,calc((100% - 560px)/2));padding-right:max(40px,calc((100% - 560px)/2))}}
+@media(max-width:999px){.dk{padding-left:40px;padding-right:40px}.dk .top{right:40px}.dk .cols{gap:0 32px;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1.3fr)}.dk .today .task,.dk .today .add input{font-size:19px;line-height:26px}.sheet{padding-left:max(40px,calc((100% - 560px)/2));padding-right:max(40px,calc((100% - 560px)/2))}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 @media(max-width:999px){.dk{padding-left:40px;padding-right:40px}.dk .cols{gap:40px 28px}}
 @media(prefers-reduced-motion:reduce) and (hover:hover){.dk .cols section:not(:hover) button.add:not(:focus-visible){animation:leave .01s 3s forwards!important}}

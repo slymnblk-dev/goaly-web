@@ -270,7 +270,7 @@
       footer('Save task', saveTask, !R.clean(d.t), d.id && (() => remove(d.id)), true)];
   };
 
-  const settingsPage = () => [pageTop('Goaly 1.6'),
+  const settingsPage = () => [pageTop('Goaly 1.7'),
     h('div', { class: 'mid set' }, h('h1', { class: 'big' }, 'Settings'),
       h('div', { class: 'form' },
         choice('New tasks', MINUTES.map(m => [m, String(m)]), minutes(), dm => S.commit([{ id: 'settings', op: 'put', b: { k: 's', dm, v: R.ALWAYS } }]), 'nums'),
@@ -400,7 +400,7 @@
     else if (ui.view === 'edit' && ui.draft) page = taskPage(ui.draft);
     else { if (ui.view === 'ask') ui.view = 'pick'; if (ui.view === 'edit' || ui.view === 'proj') ui.view = 'list'; page = (big ? desktop : phone)(current()); }
     if (S.ready && !all.length && (ui.view === 'set' || ui.view === 'replace') === false && ui.toast) page.splice(-1, 0, note(''));
-    window.draw(root, [h('div', { class: cls + (big && ui.solo && ui.view === 'list' ? ' one' : '') + (!big && ui.quick ? ' typing' : '') + (big && S.ready && ((ui.view !== 'list' && ui.view !== 'focus') || !all.length) ? ' sheet' : ''), key: cls + (S.ready ? ui.view : 'wait') }, page)]);
+    window.draw(root, [h('div', { class: cls + (big && ui.solo && ui.view === 'list' ? ' one' : '') + (big && ui.view === 'focus' && ui.focus && ui.focus.id && ui.focus.at ? ' run' : '') + (!big && ui.quick ? ' typing' : '') + (big && S.ready && ((ui.view !== 'list' && ui.view !== 'focus') || !all.length) ? ' sheet' : ''), key: cls + (S.ready ? ui.view : 'wait') }, page)]);
     keepDraft();
   }
 
@@ -419,11 +419,19 @@
   };
   S.onchange = () => { if (S.ready && !restored) restore(); render(); };
 
-  setInterval(() => {
+  // A new day opens on Today, unless you are in the middle of something.
+  const newDay = () => {
     const d = R.dayKey(Date.now());
-    if (d !== today) { today = d; render(); } else if (ui.view === 'focus' && ui.focus && ui.focus.at && !ui.flash) render();
+    if (d === today) return false;
+    today = d;
+    if (ui.view === 'list' && !ui.quick) ui.tab = 'today';
+    render();
+    return true;
+  };
+  setInterval(() => {
+    if (!newDay() && ui.view === 'focus' && ui.focus && ui.focus.at && !ui.flash) render();
   }, 1000);
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) { today = R.dayKey(Date.now()); render(); } });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && !newDay()) render(); });
   addEventListener('keydown', e => {
     if (!wide() || !S.ready || ui.view !== 'list' || ui.quick || e.ctrlKey || e.metaKey || e.altKey || e.repeat || !projects().length || /^(INPUT|TEXTAREA)$/.test(e.target.tagName)) return;
     const k = e.key.toLowerCase(), s = ui.solo || 'today', t = list(current().id, s).find(x => !done(x));
@@ -431,6 +439,12 @@
     if (k === 'n') { e.preventDefault(); openQuick(s); } else if (k === 'p') { e.preventDefault(); openPicker(); } else if (k === 'f' && t) { ui.tab = s; focusOn(t.id); }
   });
   addEventListener('keydown', e => { if (e.key === 'Escape') { if (ui.quick) set({ quick: null }); else if (ui.solo && wide() && ui.view === 'list') showOnly(''); else if (ui.drag) set({ drag: null }); else if (ui.view !== 'list' && projects().length) close(); } });
+  // Desktop focus: after 3 seconds without the mouse or a key, only the task and its time stay (see .still in app.css).
+  let stillTimer, mouse = '';
+  const wake = () => { root.classList.remove('still'); clearTimeout(stillTimer); stillTimer = setTimeout(() => root.classList.add('still'), 3000); };
+  addEventListener('pointermove', e => { const at = e.clientX + ',' + e.clientY; if (at !== mouse) { mouse = at; wake(); } }, { passive: true }); // browsers also report moves when only the page changed
+  for (const k of ['pointerdown', 'keydown', 'wheel']) addEventListener(k, wake, { passive: true, capture: true });
+  wake();
   addEventListener('resize', () => { if (ui.quick) toLine(); }); // the phone keyboard just opened
   let lastW = 0;
   new ResizeObserver(() => { const w = size(); if (w !== lastW) { lastW = w; ui.drag = null; render(); } }).observe(root);

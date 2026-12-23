@@ -4,6 +4,7 @@ fwd=lambda p,m:(p.evaluate("m=>{const n=Date.now;Date.now=()=>n()+m*60000}",m),p
 part=lambda p:p.evaluate("()=>{const l=document.querySelector('.line');return l.firstElementChild.getBoundingClientRect().width/l.getBoundingClientRect().width}")
 text=lambda p:p.locator('.time').inner_text().replace('\n',' ')
 near=lambda a,b:abs(a-b)<.012
+def tap(p,s):p.mouse.move(5,5);p.mouse.move(50,50);p.click(s)  # moving the mouse brings the buttons back
 with sync_playwright() as pw:
     b=pw.chromium.launch()
     for touch,w,H in((True,384,832),(False,1440,900)):
@@ -14,13 +15,13 @@ with sync_playwright() as pw:
         assert p.locator('.name .gold').count()==0 and p.locator('.name .plain').count()>0   # the name stays plain
         fwd(p,10);assert near(part(p),.4) and text(p)=='15 min left 25 min',(part(p),text(p));shot(p,f'Line{w}')
         a,c=p.locator('.line').bounding_box(),p.locator('.time').bounding_box();assert abs(a['x']-c['x'])<1 and abs(a['width']-c['width'])<1
-        p.click('text=Pause');fwd(p,8);assert near(part(p),.4) and p.locator('.line.paused').count()==1;shot(p,f'LinePaused{w}')
+        tap(p,'text=Pause');fwd(p,8);assert near(part(p),.4) and p.locator('.line.paused').count()==1;shot(p,f'LinePaused{w}')
         p.reload();p.wait_for_timeout(1500);assert near(part(p),.4) and p.locator('.line.paused').count()==1  # paused survives a restart
-        p.click('text=Resume');assert p.locator('.line.paused').count()==0
+        tap(p,'text=Resume');assert p.locator('.line.paused').count()==0
         fwd(p,40);assert part(p)>.99 and 'Time’s up' in text(p) and p.locator('.all').count()==0;shot(p,f'LineUp{w}')
-        p.click('text=Skip');p.wait_for_timeout(300);assert part(p)<.05                      # the next task starts empty, without running back
-        p.click('[aria-label="Task done"]');p.wait_for_timeout(1000);assert part(p)>.99 and text(p)=='Done' and p.locator('.name .rest,.name .plain').count()==0;p.wait_for_timeout(800)
-        for _ in range(2):p.click('[aria-label="Task done"]');p.wait_for_timeout(1600)
+        tap(p,'text=Skip');p.wait_for_timeout(300);assert part(p)<.05                      # the next task starts empty, without running back
+        tap(p,'[aria-label="Task done"]');p.wait_for_timeout(1000);assert part(p)>.99 and text(p)=='Done' and p.locator('.name .rest,.name .plain').count()==0;p.wait_for_timeout(800)
+        for _ in range(2):tap(p,'[aria-label="Task done"]');p.wait_for_timeout(1600)
         assert 'Done for today' in p.locator('h1').get_attribute('aria-label') and p.locator('.line').count()==0;assert not p.errs,p.errs
     long=[[i,dict(x)] for i,x in seed];[x.update(t='Prepare the complete launch checklist with everybody on the marketing team',m=240) for i,x in long if i=='t_2']
     for w,H in((320,568),(384,832)):
