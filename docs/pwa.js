@@ -3,7 +3,7 @@
   if ('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
   const app = document.getElementById('app');
   const page = () => app.querySelector('header .x, #quick');
-  let added = false, skip = false;
+  let added = !!(history.state && history.state.goaly), skip = false; // true after a reload with a page open
   const sync = () => {
     if (page() && !added) { added = true; history.pushState({ goaly: 1 }, ''); }
     else if (!page() && added) { added = false; skip = true; history.back(); }
@@ -16,4 +16,5 @@
     sync();
   });
   new MutationObserver(() => { if (!skip) sync(); }).observe(app, { childList: true, subtree: true });
+  sync();
 }

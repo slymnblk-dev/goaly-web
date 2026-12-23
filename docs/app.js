@@ -1,7 +1,7 @@
 {
   const R = window.Rules, S = window.Store, h = window.h, L = R.LISTS;
   const root = document.getElementById('app'), file = document.getElementById('file');
-  const GO = 110, OPEN = -148, MINUTES = [10, 25, 45, 60, 90];
+  const GO = 110, OPEN = -148, MINUTES = [10, 25, 45, 60, 90], PLUS = 'M12 5v14M5 12h14';
   const EASE = 'transform var(--ease)';
   const mem = { get: k => { try { return JSON.parse(localStorage.getItem('goaly.' + k)); } catch (e) { return null; } }, set: (k, v) => { try { v == null ? localStorage.removeItem('goaly.' + k) : localStorage.setItem('goaly.' + k, JSON.stringify(v)); } catch (e) {} } };
 
@@ -11,7 +11,12 @@
 
   const set = o => { Object.assign(ui, o); render(); };
   const newId = k => k + '_' + (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2, 12));
-  const items = k => [...S.docs].filter(([, b]) => b.k === k).map(([id, b]) => ({ id, ...b })).sort((a, b) => a.c - b.c || (a.id < b.id ? -1 : 1));
+  // Sorted once after each change, not on every frame of a swipe.
+  let from = null, sorted = {};
+  const items = k => {
+    if (from !== S.docs) { from = S.docs; sorted = {}; }
+    return sorted[k] = sorted[k] || [...S.docs].filter(([, b]) => b.k === k).map(([id, b]) => ({ id, ...b })).sort((a, b) => a.c - b.c || (a.id < b.id ? -1 : 1));
+  };
   const projects = () => items('p');
   const tasks = p => items('t').filter(t => t.p === p && R.isVisible(t, today));
   const list = (p, s) => tasks(p).filter(t => t.s === s);
@@ -28,6 +33,7 @@
     clearTimeout(toastTimer);
     Object.assign(ui, { toast: { text, back }, drag: null, draft: null, view: 'list' }, more);
     S.commit(ops);
+    if (S.problem === 'full') return set({ toast: null }); // it wasn't saved, so say that instead
     toastTimer = setTimeout(() => set({ toast: null }), 5000);
   };
   const undo = () => {
@@ -63,7 +69,7 @@
   const removeProject = id => {
     const p = S.docs.get(id), rest = projects().filter(x => x.id !== id);
     if (!p) return set({ view: 'pick', ask: '' });
-    change([{ id, op: 'del' }, ...tasks(id).map(t => ({ id: t.id, op: 'del' }))], p.name + ' deleted', { view: rest.length ? 'pick' : 'list', ask: '' });
+    change([{ id, op: 'del' }, ...items('t').filter(t => t.p === id).map(t => ({ id: t.id, op: 'del' }))], p.name + ' deleted', { view: rest.length ? 'pick' : 'list', ask: '' });
   };
 
   // ---------- Pages ----------
@@ -73,7 +79,7 @@
   const openProject = p => { set({ view: 'proj', pd: { id: p ? p.id : '', t: p ? p.name : '' }, drag: null }); type('project-name'); };
   const close = () => {
     clearTimeout(flashTimer);
-    if (ui.view === 'focus') { saveFocus(null); if (wide()) ui.tab = 'today'; }
+    if (ui.view === 'focus') { saveFocus(null); ui.last = ''; if (wide()) ui.tab = 'today'; }
     if (ui.view === 'replace') return set({ view: 'set', file: null });
     if (ui.view === 'proj' || ui.view === 'ask') return set({ view: 'pick', pd: null, ask: '' });
     if (ui.view === 'pick' && ui.assign) return set({ view: 'edit', assign: false });
@@ -81,7 +87,7 @@
   };
 
   // ---------- Focus ----------
-  const saveFocus = f => { ui.focus = f; mem.set('focus', f && { ...f, p: (current() || {}).id }); };
+  const saveFocus = f => { ui.focus = f; mem.set('focus', f && { ...f, p: (current() || {}).id, seen: Date.now() }); };
   const focusOn = (id, run = true) => { saveFocus({ id, acc: 0, at: run ? Date.now() : 0 }); set({ view: 'focus', drag: null, flash: false }); };
   const pause = () => { const f = ui.focus, n = Date.now(); saveFocus({ id: f.id, acc: R.elapsed(f, n), at: f.at ? 0 : n }); render(); };
   const finish = (t, next) => {
@@ -108,7 +114,7 @@
       time: !now ? 'Every ' + current().name + ' task is finished.' : ui.flash ? 'Done' : left > 0 ? left + ' min left' : 'Time’s up. Finish when you’re ready.' };
   };
 
-  // The name and the line fill together.
+  // The thin line. The task's name fills by the same share.
   const focusTime = f => [
     f.now && h('div', { key: 'line-' + f.now.id, class: 'line' + (f.paused ? ' paused' : ''), role: 'progressbar', 'aria-label': 'Focus time', 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': String(Math.round(f.share * 100)) }, h('i', { style: 'width:' + (f.share * 100).toFixed(2) + '%' })),
     h('p', { key: 'time', class: 'time' }, h('span', null, f.time), f.all && h('span', { class: 'all' }, f.all))
@@ -167,42 +173,46 @@
   const icon = (d, s = 18, w = 1.8) => h('svg', { width: s, height: s, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': w, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' }, h('path', { d }));
   const btn = (cls, onclick, text, more) => h('button', { type: 'button', class: cls, onclick, ...more }, text);
   const cross = (label = 'Close') => btn('x', close, icon('M6 6l12 12M18 6L6 18', 20), { 'aria-label': label });
-  const ring = (label, onclick, check, off) => btn('ring', onclick, check ? icon('M5 12.5l4.5 4.5L19 7.5', 20, 2) : icon('M12 5v14M5 12h14'), { 'aria-label': label, 'aria-disabled': off ? 'true' : null, style: off ? 'opacity:.35' : null });
-  const pageTop = (text, x = true, label) => h('header', null, h('h2', null, text), x && cross(label));
+  const ring = (label, onclick, check, off) => btn('ring', onclick, check ? icon('M5 12.5l4.5 4.5L19 7.5', 20, 2) : icon(PLUS), { 'aria-label': label, 'aria-disabled': off ? 'true' : null, style: off ? 'opacity:.35' : null });
+  const pageTop = (text, label) => h('header', null, h('h2', null, text), cross(label));
   const choice = (label, all, value, pick, cls) => h('div', { class: 'row' }, h('span', null, label), h('div', { class: cls, role: 'group', 'aria-label': label }, all.map(([v, t]) => btn(v === value ? 'on' : '', () => pick(v), t, { 'aria-pressed': String(v === value) }))));
-  const field = (id, label, value, max, holder, input, enter, style) => [h('label', { for: id, class: 'hid' }, label),
-    h('textarea', { id, maxlength: max, placeholder: holder, value, style, enterkeyhint: 'done', autocomplete: 'off', oninput: e => input(e.target.value), onkeydown: e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); enter(); } } })];
+  const field = (id, label, value, max, holder, input, enter) => [h('label', { for: id, class: 'hid' }, label),
+    h('textarea', { id, maxlength: max, placeholder: holder, value, enterkeyhint: 'done', autocomplete: 'off', oninput: e => input(e.target.value), onkeydown: e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); enter(); } } })];
   const trouble = () => ({ late: 'Not saved yet. Goaly keeps trying.', slow: 'Can’t reach your tasks. This may be out of date.', lost: 'Connection lost. Open Goaly again.', full: 'Storage is full. Your last change wasn’t saved.' })[S.problem] || '';
-  const note = hint => {
-    const t = ui.toast ? ui.toast.text : trouble() || hint;
+  const note = () => {
+    const t = ui.toast ? ui.toast.text : trouble();
     return h('div', { class: 'note', role: 'status', key: 'note', style: t ? null : 'visibility:hidden' }, h('span', null, t), ui.toast && btn('gold', undo, 'Undo'));
   };
 
-  // One swipe for tasks and projects. Only an open task can be pulled right.
-  const swipe = (id, dx, right) => ({
-    onpointerdown: e => { if (e.button) return; press = { id: e.pointerId, x: e.clientX, y: e.clientY, from: dx }; moved = false; },
-    onpointermove: e => {
+  // Following a finger sideways, for tasks, projects and the project name. A mostly vertical move stays a scroll.
+  const follow = (from, move, end) => {
+    const up = e => {
       if (!press || press.id !== e.pointerId) return;
-      const mx = e.clientX - press.x, my = e.clientY - press.y;
-      if (!moved) {
-        if (Math.abs(my) > 10 && Math.abs(my) > Math.abs(mx)) { press = null; return; }
-        if (Math.abs(mx) < 8 || Math.abs(mx) < Math.abs(my)) return;
-        moved = true;
-        try { e.currentTarget.setPointerCapture(e.pointerId); } catch (err) {}
-      }
-      set({ drag: { id, dx: Math.max(OPEN - 24, Math.min(right ? 150 : 0, press.from + mx)), on: true } });
-    },
-    onpointerup: e => lift(e, id, right), onpointercancel: e => lift(e, id, right)
-  });
-  const lift = (e, id, right) => {
-    if (!press || press.id !== e.pointerId) return;
-    press = null;
-    if (!moved) return;
-    setTimeout(() => { moved = false; }, 0);
-    const at = ui.drag ? ui.drag.dx : 0;
-    if (right && e.type === 'pointerup' && at >= GO) right();
-    else set({ drag: at < -60 ? { id, dx: OPEN } : null });
+      press = null;
+      if (!moved) return;
+      setTimeout(() => { moved = false; }, 0); // after the click that may follow
+      end(e.type === 'pointerup');
+    };
+    return {
+      onpointerdown: e => { if (e.button) return; press = { id: e.pointerId, x: e.clientX, y: e.clientY, from }; moved = false; },
+      onpointermove: e => {
+        if (!press || press.id !== e.pointerId) return;
+        const mx = e.clientX - press.x, my = e.clientY - press.y;
+        if (!moved) {
+          if (Math.abs(my) > 10 && Math.abs(my) > Math.abs(mx)) { press = null; return; }
+          if (Math.abs(mx) < 8 || Math.abs(mx) < Math.abs(my)) return;
+          moved = true;
+          try { e.currentTarget.setPointerCapture(e.pointerId); } catch (err) {}
+        }
+        move(press.from + mx);
+      },
+      onpointerup: up, onpointercancel: up
+    };
   };
+  // Only an open task can be pulled right.
+  const swipe = (id, dx, right) => follow(dx,
+    x => set({ drag: { id, dx: Math.max(OPEN - 24, Math.min(right ? 150 : 0, x)), on: true } }),
+    released => { const at = ui.drag ? ui.drag.dx : 0; if (right && released && at >= GO) right(); else set({ drag: at < -60 ? { id, dx: OPEN } : null }); });
   // Swipe the project name: left for the next project, right for the one before. It goes round. A tap still opens the list.
   let cameTimer;
   const step = by => {
@@ -213,29 +223,9 @@
     set({ slide: null, drag: null, came: by > 0 ? ' next' : ' prev' });
     cameTimer = setTimeout(() => { ui.came = ''; }, 300);
   };
-  const turn = () => ({
-    onpointerdown: e => { if (e.button) return; press = { id: e.pointerId, x: e.clientX, y: e.clientY }; moved = false; },
-    onpointermove: e => {
-      if (!press || press.id !== e.pointerId) return;
-      const mx = e.clientX - press.x, my = e.clientY - press.y;
-      if (!moved) {
-        if (Math.abs(my) > 10 && Math.abs(my) > Math.abs(mx)) { press = null; return; }
-        if (Math.abs(mx) < 8 || Math.abs(mx) < Math.abs(my)) return;
-        moved = true;
-        try { e.currentTarget.setPointerCapture(e.pointerId); } catch (err) {}
-      }
-      set({ slide: projects().length > 1 ? mx : mx / 5 }); // with one project it only gives a little
-    },
-    onpointerup: e => land(e), onpointercancel: e => land(e)
-  });
-  const land = e => {
-    if (!press || press.id !== e.pointerId) return;
-    press = null;
-    if (!moved) return;
-    setTimeout(() => { moved = false; }, 0);
-    const by = ui.slide || 0;
-    if (e.type === 'pointerup' && Math.abs(by) > 60) step(by < 0 ? 1 : -1); else set({ slide: null });
-  };
+  const turn = () => follow(0,
+    x => set({ slide: projects().length > 1 ? x : x / 5 }), // with one project it only gives a little
+    released => { const by = ui.slide || 0; if (released && Math.abs(by) > 60) step(by < 0 ? 1 : -1); else set({ slide: null }); });
   const titleProps = (cur, tall) => ({ class: 'title' + ui.came, key: 'title' + cur.id, style: `transform:translateX(${Math.round((ui.slide || 0) * .6)}px);opacity:${1 - Math.min(.7, Math.abs(ui.slide || 0) / 200)};transition:${ui.slide === null ? 'transform var(--ease),opacity .2s' : 'none'}` + (tall ? `;min-height:${tall}px` : '') });
   const keys = id => e => { if (e.key === 'ArrowLeft') set({ drag: { id, dx: OPEN } }); };
   const actions = (g, dx, label, edit, del) => h('span', { class: 'acts', style: `visibility:${dx < 0 ? 'visible' : 'hidden'};transform:translateX(${Math.max(0, dx - OPEN)}px);transition:${g && g.on ? 'none' : EASE}` }, btn('', edit, 'Edit', { 'aria-label': 'Edit ' + label }), btn('del', del, 'Delete', { 'aria-label': 'Delete ' + label }));
@@ -247,19 +237,19 @@
   const projectPage = d => {
     const busy = R.taken(d.t, projects(), d.id), bad = busy || !R.clean(d.t);
     const info = busy ? 'You already have a project with this name.' : d.id ? many(tasks(d.id).length) : '';
-    return [projects().length ? pageTop(d.id ? 'Edit project' : 'New project', true, 'Close without saving') : h('header', null, h('h2', null, 'New project')),
+    return [projects().length ? pageTop(d.id ? 'Edit project' : 'New project', 'Close without saving') : h('header', null, h('h2', null, 'New project')),
       h('div', { class: 'mid' }, field('project-name', 'Project name', d.t, 50, 'Name your project', t => { ui.pd = { id: d.id, t }; render(); }, saveProject), h('p', { class: 'info', role: 'status' }, info)),
       footer('Save project', saveProject, bad, d.id && (() => set({ view: 'ask', ask: d.id })), projects().length)];
   };
   const zoom = () => Math.max(.62, Math.min(1, size() / 1200));
 
-  const question = (top, big, info, yes, act) => [pageTop(top, true, 'Keep it'),
+  const question = (top, big, info, yes, act) => [pageTop(top, 'Keep it'),
     h('div', { class: 'mid' }, h('h2', { class: 'big' }, big), h('p', { class: 'info l' }, info)),
     h('div', { class: wide() ? 'does' : 'bar', style: wide() ? null : 'font-size:16px' }, btn('plain', close, 'Keep it'), btn('del', act, yes))];
 
   const taskPage = d => {
     const put = o => { ui.draft = { ...ui.draft, ...o }; render(); }, p = S.docs.get(d.p) || current(), mins = [...new Set([...MINUTES, d.m])].sort((a, b) => a - b);
-    return [pageTop(d.id ? 'Edit task' : 'New task', true, 'Close without saving'),
+    return [pageTop(d.id ? 'Edit task' : 'New task', 'Close without saving'),
       h('div', { class: 'mid' }, field('task-name', 'Task name', d.t, 80, 'What’s next?', t => put({ t }), saveTask),
         h('div', { class: 'form' },
           choice('When', Object.entries(L), d.s, s => put({ s, r: d.r && s === 'today' })),
@@ -269,7 +259,7 @@
       footer('Save task', saveTask, !R.clean(d.t), d.id && (() => remove(d.id)), true)];
   };
 
-  const settingsPage = () => [pageTop('Goaly 1.9.1'),
+  const settingsPage = () => [pageTop('Goaly 2.0'),
     h('div', { class: 'mid set' }, h('h1', { class: 'big' }, 'Settings'),
       h('div', { class: 'form' },
         choice('New tasks', MINUTES.map(m => [m, String(m)]), minutes(), dm => S.commit([{ id: 'settings', op: 'put', b: { k: 's', dm, v: R.ALWAYS } }]), 'nums'),
@@ -281,7 +271,7 @@
     const w = Math.min(size(), 520), room = w - 50, isToday = ui.tab === 'today';
     if (ui.view === 'focus') {
       const f = focusNow(), tall = R.wrap(f.title, fitter(60, 5, room), 9).length > 4, fs = tall ? 46 : 60;
-      return [pageTop(cur.name, true, 'Leave focus'),
+      return [pageTop(cur.name, 'Leave focus'),
         h('div', { class: 'mid' }, h('h1', { class: 'focus', 'aria-label': f.title }, name(R.wrap(f.title, fitter(fs, 5, room), tall ? 6 : 4), f.share, fs, tall ? 48 : 60, 0)), focusTime(f)),
         h('div', { class: 'bar' }, h('div', { class: 'tabs' }, f.acts.map(([c, t, go]) => btn(c, go, t))), f.now && !ui.flash && ring('Task done', () => finish(f.now, f.next), true))];
     }
@@ -292,7 +282,7 @@
           h('span', { class: 't ' + (on ? 'gold' : 'plain'), style: dx < 0 ? 'max-width:210px;white-space:nowrap' : 'max-width:' + (w - 110) + 'px' }, p.name), h('span', { class: 'tag' }, ui.assign || dx < 0 ? '' : isToday ? l.filter(done).length + ' of ' + l.length : String(l.length))),
           !ui.assign && actions(g, dx, p.name, () => openProject(p), () => set({ view: 'ask', ask: p.id, drag: null })));
       })),
-      !ui.assign && note(''),
+      !ui.assign && note(),
       !ui.assign && h('div', { class: 'bar' }, h('span'), ring('New project', () => openProject(null)))];
 
     const T = list(cur.id, ui.tab), n = T.filter(done).length, F = Math.round(120 * Math.min(1, w / 390)), big = fitter(F, 5, room)(cur.name);
@@ -310,7 +300,7 @@
             t.r && dx >= 0 && h('span', { class: 'tag' }, 'Daily')),
           actions(g, dx, t.t, () => editTask(t), () => remove(t.id)));
       }), !T.length && !ui.quick && h('li', { class: 'empty' }, 'Nothing here yet.'), ui.quick && h('li', { key: 'quick' }, quickLine(ui.tab, L[ui.tab]))),
-      note(''),
+      note(),
       ui.quick ? h('div', { class: 'bar', key: 'quickbar' }, btn('quiet', quickDetails, 'More options', hold), h('button', { type: 'button', class: 'ring', 'aria-label': 'Add task', onclick: () => addQuick(true), ...hold }, icon('M5 12.5l4.5 4.5L19 7.5', 20, 2)))
         : h('nav', { class: 'bar', key: 'nav', 'aria-label': 'Main' }, h('div', { class: 'tabs' }, Object.entries(L).map(([id, t]) => btn(ui.tab === id ? 'plain' : 'quiet', () => set({ tab: id, drag: null }), t, { 'aria-pressed': String(ui.tab === id) }))), h('div', { class: 'ends' }, ring('New task', () => openQuick(ui.tab)), avatar()))];
   };
@@ -319,7 +309,7 @@
   const pick = id => { if (ui.assign) return set({ draft: { ...ui.draft, p: id }, assign: false, view: 'edit' }); goTo(id); set({ view: 'list' }); };
 
   // ---------- Desktop ----------
-  const PLAY = 'M8 5.5v13l10.5-6.5z', PEN = 'M4 20l1-4.5L16 4.5l3.5 3.5L8.5 19zM14 6.5l3.5 3.5', BIN = 'M5 7h14M10 7V4.5h4V7M7 7l.8 12.5h8.4L17 7', PLUS = 'M12 5v14M5 12h14';
+  const PLAY = 'M8 5.5v13l10.5-6.5z', PEN = 'M4 20l1-4.5L16 4.5l3.5 3.5L8.5 19zM14 6.5l3.5 3.5', BIN = 'M5 7h14M10 7V4.5h4V7M7 7l.8 12.5h8.4L17 7';
   const tool = (cls, d, label, onclick) => btn(cls, onclick, icon(d, 18, 1.7), { 'aria-label': label, title: label.split(' ')[0] });
 
   // Type a task straight into a list. Enter adds it and keeps the line open for the next one.
@@ -337,7 +327,7 @@
   const quickDetails = () => { const q = ui.quick; ui.quick = null; openTask({ id: '', t: q.t, p: current().id, s: q.s, m: minutes(), r: false }); };
   const quickLine = (s, label) => ui.quick && ui.quick.s === s
     ? h('div', { class: 'add', key: 'line' }, h('label', { for: 'quick', class: 'hid' }, 'New task in ' + label), h('input', { id: 'quick', maxlength: 80, autocomplete: 'off', enterkeyhint: 'done', placeholder: 'What’s next?', value: ui.quick.t,
-        oninput: e => { ui.quick = { s, t: e.target.value }; }, onkeydown: e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); addQuick(true); } }, onblur: () => addQuick(false) }))
+        oninput: e => { ui.quick = { s, t: e.target.value }; }, onkeydown: e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); if (!e.repeat) addQuick(true); } }, onblur: e => { if (!drawing && document.activeElement !== e.target) addQuick(false); } })) // not when the window itself loses focus or the phone is turned
     : !wide() ? null : h('button', { type: 'button', class: 'add', key: 'add', onclick: () => openQuick(s), 'aria-label': 'Add a task to ' + label }, icon(PLUS, 16, 1.8), 'Add task');
 
   // One list alone: click its title and it opens up. The choice is kept on this device.
@@ -352,7 +342,7 @@
     const z = zoom(), room = Math.min(1200, size() - (size() < 1000 ? 80 : 160));
     if (ui.view === 'focus') {
       const f = focusNow(), W = Math.min(860, room), T = Math.round(80 * z), tall = R.wrap(f.title, fitter(T, 4, W), 9).length > 3, fs = tall ? Math.round(56 * z) : T;
-      return [pageTop(cur.name, true, 'Leave focus'),
+      return [pageTop(cur.name, 'Leave focus'),
         h('main', { class: 'focus' }, h('h1', { 'aria-label': f.title }, name(even(f.title, fs, 4, W, tall ? 5 : 3), f.share, fs, Math.round(fs * 1.04), 0)), focusTime(f),
           h('div', { class: 'does' }, f.now && !ui.flash && btn('gold', () => finish(f.now, f.next), 'Done', { 'aria-label': 'Task done' }), f.acts.map(([c, t, go]) => btn(c, go, t))))];
     }
@@ -361,7 +351,7 @@
         return h('li', { key: p.id }, btn('proj ' + (on ? 'gold' : 'plain'), () => pick(p.id), p.name, { 'aria-pressed': String(on) }), h('span', { class: 'tag' }, ui.assign || !l.length ? '' : l.filter(done).length + ' of ' + l.length),
           !ui.assign && h('span', { class: 'acts' }, tool('', PEN, 'Edit ' + p.name, () => openProject(p)), tool('del', BIN, 'Delete ' + p.name, () => set({ view: 'ask', ask: p.id })))); })),
       !ui.assign && h('button', { type: 'button', class: 'add', onclick: () => openProject(null), 'aria-label': 'New project' }, icon(PLUS, 16, 1.8), 'New project'),
-      !ui.assign && note('')];
+      !ui.assign && note()];
 
     const T = list(cur.id, 'today'), n = T.filter(done).length, F = Math.round(112 * z), W = room - 150, tall = Math.round(.8 * F), big = fitter(F, 4, W)(cur.name),
       // Every name keeps to the same height, so the lists never move when the project changes
@@ -377,16 +367,16 @@
               h('button', { type: 'button', class: 'task' + (d ? ' did' : ''), 'aria-pressed': String(d), onclick: () => mark(t, !d) }, h('span', { class: 't' }, t.t), t.r && h('span', { class: 'tag' }, 'Daily')),
               h('div', { class: 'acts' }, !d && tool('gold', PLAY, 'Focus on ' + t.t, () => { ui.tab = s; focusOn(t.id); }), tool('', PEN, 'Edit ' + t.t, () => { editTask(t); }), tool('del', BIN, 'Delete ' + t.t, () => { remove(t.id); }))); })),
           quickLine(s, label)); })),
-      h('div', { class: 'bar' }, note(''))];
+      h('div', { class: 'bar' }, note())];
   };
 
   // ---------- Drawing ----------
-  let wasSmall = false;
+  let waited = false, drawing = false;
   function render() {
     const big = wide(), cls = big ? 'dk' : 'ph', all = projects();
     let page;
     if (!S.ready) {
-      const t = S.problem === 'lost' ? 'This browser blocks saving. Turn off private mode and open Goaly again.' : S.problem ? 'Can’t reach your tasks yet. Still trying.' : wasSmall ? 'Opening…' : '';
+      const t = S.problem === 'lost' ? 'This browser blocks saving. Turn off private mode and open Goaly again.' : S.problem ? 'Can’t reach your tasks yet. Still trying.' : waited ? 'Opening…' : '';
       page = [h('header', null, h('span', { role: 'status' }, t))];
     } else if (ui.view === 'set') page = settingsPage();
     else if (ui.view === 'replace') { const n = k => [...ui.file.values()].filter(b => b.k === k).length;
@@ -396,8 +386,10 @@
     else if (ui.view === 'ask' && S.docs.has(ui.ask)) { const n = tasks(ui.ask).length; page = question('Delete project', 'Delete ' + S.docs.get(ui.ask).name + '?', !n ? 'It has no tasks.' : n === 1 ? 'Its 1 task goes too.' : 'Its ' + n + ' tasks go too.', 'Delete', () => removeProject(ui.ask)); }
     else if (ui.view === 'edit' && ui.draft) page = taskPage(ui.draft);
     else { if (ui.view === 'ask') ui.view = 'pick'; if (ui.view === 'edit' || ui.view === 'proj') ui.view = 'list'; page = (big ? desktop : phone)(current()); }
-    if (S.ready && !all.length && (ui.view === 'set' || ui.view === 'replace') === false && ui.toast) page.splice(-1, 0, note(''));
+    if (S.ready && !all.length && ui.view !== 'set' && ui.view !== 'replace' && ui.toast) page.splice(-1, 0, note());
+    drawing = true;
     window.draw(root, [h('div', { class: cls + (big && ui.view === 'focus' && ui.focus && ui.focus.id && ui.focus.at ? ' run' : '') + (!big && ui.quick ? ' typing' : '') + (big && S.ready && ((ui.view !== 'list' && ui.view !== 'focus') || !all.length) ? ' sheet' : ''), key: cls + (S.ready ? ui.view : 'wait') }, page)]);
+    drawing = false;
     keepDraft();
   }
 
@@ -410,7 +402,7 @@
   const restore = () => {
     restored = true;
     const f = mem.get('focus'), d = mem.get('draft'), n = Date.now();
-    if (f && f.id && n - (f.at || n) < 12 * 3600e3 && S.docs.has(f.id) && !done(S.docs.get(f.id)) && S.docs.has(f.p)) {
+    if (f && f.id && n - (f.at || f.seen || n) < 12 * 3600e3 && S.docs.has(f.id) && !done(S.docs.get(f.id)) && S.docs.has(f.p)) {
       goTo(f.p); Object.assign(ui, { tab: S.docs.get(f.id).s, view: 'focus', focus: { id: f.id, acc: f.acc || 0, at: f.at || 0 } });
     } else { mem.set('focus', null); if (d && n - d.at < 1800e3 && (d.draft ? d.draft.t.trim() && (!d.draft.id || S.docs.has(d.draft.id)) : d.pd && d.pd.t.trim())) { const { at, ...o } = d; Object.assign(ui, o); } }
   };
@@ -448,7 +440,7 @@
   let lastW = 0;
   new ResizeObserver(() => { const w = size(); if (w !== lastW) { lastW = w; ui.drag = null; render(); } }).observe(root);
   if (document.fonts) document.fonts.load('600 60px Geist').then(render, () => {});
-  setTimeout(() => { wasSmall = true; if (!S.ready) render(); }, 700);
+  setTimeout(() => { waited = true; if (!S.ready) render(); }, 700);
   render();
   S.start();
 }

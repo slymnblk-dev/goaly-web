@@ -22,6 +22,13 @@ try:
     f=json.load(open(d.value.path()));assert len(f['tasks'])==2 and 'device only' or 1
     p.wait_for_timeout(100);p.set_input_files('#file',d.value.path());p.wait_for_timeout(200) if 0 else None
     p.set_input_files('#file',{'name':'g.json','mimeType':'application/json','buffer':json.dumps(f).encode()});p.wait_for_timeout(200);p.click('text="Replace"');p.wait_for_timeout(300);assert p.locator('.task').count()==2
+    # full storage says so instead of "Task added"
+    p.evaluate("()=>{window._o=Storage.prototype.setItem;Storage.prototype.setItem=function(k,v){if(k==='goaly.data')throw new Error('full');return _o.call(this,k,v)}}")
+    n=p.locator('.task').count();p.click('[aria-label="New task"]');p.fill('#quick','Too much');p.press('#quick','Enter');p.wait_for_timeout(150);assert 'Storage is full' in p.locator('.note').inner_text() and p.locator('.task').count()==n
+    p.evaluate("()=>{Storage.prototype.setItem=_o}");p.keyboard.press('Escape');p.wait_for_timeout(250)
+    # Back still closes the page after a reload, without leaving an extra step behind
+    p.click('.ava');p.wait_for_timeout(100);p.click('.x');p.wait_for_timeout(250);p.click('[aria-label="New task"]');p.click('text=More options');p.fill('#task-name','Draft');p.wait_for_timeout(150);h=p.evaluate('history.length');p.reload();p.wait_for_timeout(500)
+    assert p.locator('#task-name').count()==1 and p.evaluate('history.length')==h;p.go_back();p.wait_for_timeout(300);assert p.locator('#task-name').count()==0 and p.url==U and p.evaluate('history.state')is None
     # offline
     p.evaluate('navigator.serviceWorker.ready');p.wait_for_timeout(500);s.terminate();s.wait();p.reload();p.wait_for_timeout(1200);assert p.locator('.task').count()==2
     p.screenshot(path=T+'/off.png')
