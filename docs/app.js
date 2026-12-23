@@ -104,9 +104,16 @@
     }
     const last = ui.last && S.docs.get(ui.last);
     if (last && done(last) && !ui.flash) acts.push(['quiet', 'Undo', () => { mark(last, false); const id = ui.last; ui.last = ''; focusOn(id, false); }]);
-    return { now, next, acts, title: now ? now.t : ui.tab === 'today' ? 'Done for today' : 'All done', share: now && !ui.flash ? Math.min(1, ms / total) : 1,
+    return { now, next, acts, title: now ? now.t : ui.tab === 'today' ? 'Done for today' : 'All done', share: now && !ui.flash ? Math.min(1, ms / total) : 1, paused: !ui.flash && !F.at, all: now && !ui.flash && left > 0 ? now.m + ' min' : '',
       time: !now ? 'Every ' + current().name + ' task is finished.' : ui.flash ? 'Done' : left > 0 ? left + ' min left' : 'Time’s up. Finish when you’re ready.' };
   };
+
+  // The name stays plain while the time runs, so only the line shows progress. It turns gold when the task is done.
+  const focusName = f => f.now && !ui.flash ? null : 1;
+  const focusTime = f => [
+    f.now && h('div', { key: 'line-' + f.now.id, class: 'line' + (f.paused ? ' paused' : ''), role: 'progressbar', 'aria-label': 'Focus time', 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': String(Math.round(f.share * 100)) }, h('i', { style: 'width:' + (f.share * 100).toFixed(2) + '%' })),
+    h('p', { key: 'time', class: 'time' }, h('span', null, f.time), f.all && h('span', { class: 'all' }, f.all))
+  ];
 
   // ---------- Backup ----------
   const exportAll = async () => {
@@ -263,7 +270,7 @@
       footer('Save task', saveTask, !R.clean(d.t), d.id && (() => remove(d.id)), true)];
   };
 
-  const settingsPage = () => [pageTop('Goaly 1.5'),
+  const settingsPage = () => [pageTop('Goaly 1.6'),
     h('div', { class: 'mid set' }, h('h1', { class: 'big' }, 'Settings'),
       h('div', { class: 'form' },
         choice('New tasks', MINUTES.map(m => [m, String(m)]), minutes(), dm => S.commit([{ id: 'settings', op: 'put', b: { k: 's', dm, v: R.ALWAYS } }]), 'nums'),
@@ -276,7 +283,7 @@
     if (ui.view === 'focus') {
       const f = focusNow(), tall = R.wrap(f.title, fitter(60, 5, room), 9).length > 4, fs = tall ? 46 : 60;
       return [pageTop(cur.name, true, 'Leave focus'),
-        h('div', { class: 'mid' }, h('h1', { class: 'focus', 'aria-label': f.title }, name(R.wrap(f.title, fitter(fs, 5, room), tall ? 6 : 4), f.share, fs, tall ? 48 : 60, 0)), h('p', { class: 'time' }, f.time)),
+        h('div', { class: 'mid' }, h('h1', { class: 'focus', 'aria-label': f.title }, name(R.wrap(f.title, fitter(fs, 5, room), tall ? 6 : 4), focusName(f), fs, tall ? 48 : 60, 0)), focusTime(f)),
         h('div', { class: 'bar' }, h('div', { class: 'tabs' }, f.acts.map(([c, t, go]) => btn(c, go, t))), f.now && !ui.flash && ring('Task done', () => finish(f.now, f.next), true))];
     }
     if (ui.view === 'pick') return [pageTop(ui.assign ? 'Move to' : { today: 'Projects, today', week: 'Projects, this week', backlog: 'Projects, backlog' }[ui.tab]),
@@ -347,7 +354,7 @@
     if (ui.view === 'focus') {
       const f = focusNow(), W = Math.min(860, room), T = Math.round(80 * z), tall = R.wrap(f.title, fitter(T, 4, W), 9).length > 3, fs = tall ? Math.round(56 * z) : T;
       return [pageTop(cur.name, true, 'Leave focus'),
-        h('main', { class: 'focus' }, h('h1', { 'aria-label': f.title }, name(even(f.title, fs, 4, W, tall ? 5 : 3), f.share, fs, Math.round(fs * 1.04), 0)), h('p', { class: 'time' }, f.time),
+        h('main', { class: 'focus' }, h('h1', { 'aria-label': f.title }, name(even(f.title, fs, 4, W, tall ? 5 : 3), focusName(f), fs, Math.round(fs * 1.04), 0)), focusTime(f),
           h('div', { class: 'does' }, f.now && !ui.flash && btn('gold', () => finish(f.now, f.next), 'Done', { 'aria-label': 'Task done' }), f.acts.map(([c, t, go]) => btn(c, go, t))))];
     }
     if (ui.view === 'pick') return [pageTop(ui.assign ? 'Move to' : 'Projects'),
