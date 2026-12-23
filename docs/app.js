@@ -230,7 +230,7 @@
     const by = ui.slide || 0;
     if (e.type === 'pointerup' && Math.abs(by) > 60) step(by < 0 ? 1 : -1); else set({ slide: null });
   };
-  const titleProps = cur => ({ class: 'title' + ui.came, key: 'title' + cur.id, style: `transform:translateX(${Math.round((ui.slide || 0) * .6)}px);opacity:${1 - Math.min(.7, Math.abs(ui.slide || 0) / 200)};transition:${ui.slide === null ? 'transform var(--ease),opacity .2s' : 'none'}` });
+  const titleProps = (cur, tall) => ({ class: 'title' + ui.came, key: 'title' + cur.id, style: `transform:translateX(${Math.round((ui.slide || 0) * .6)}px);opacity:${1 - Math.min(.7, Math.abs(ui.slide || 0) / 200)};transition:${ui.slide === null ? 'transform var(--ease),opacity .2s' : 'none'}` + (tall ? `;min-height:${tall}px` : '') });
   const keys = id => e => { if (e.key === 'ArrowLeft') set({ drag: { id, dx: OPEN } }); };
   const actions = (g, dx, label, edit, del) => h('span', { class: 'acts', style: `visibility:${dx < 0 ? 'visible' : 'hidden'};transform:translateX(${Math.max(0, dx - OPEN)}px);transition:${g && g.on ? 'none' : EASE}` }, btn('', edit, 'Edit', { 'aria-label': 'Edit ' + label }), btn('del', del, 'Delete', { 'aria-label': 'Delete ' + label }));
 
@@ -263,7 +263,7 @@
       footer('Save task', saveTask, !R.clean(d.t), d.id && (() => remove(d.id)), true)];
   };
 
-  const settingsPage = () => [pageTop('Goaly 1.4.1'),
+  const settingsPage = () => [pageTop('Goaly 1.4.2'),
     h('div', { class: 'mid set' }, h('h1', { class: 'big' }, 'Settings'),
       h('div', { class: 'form' },
         choice('New tasks', MINUTES.map(m => [m, String(m)]), minutes(), dm => S.commit([{ id: 'settings', op: 'put', b: { k: 's', dm, v: R.ALWAYS } }]), 'nums'),
@@ -349,9 +349,11 @@
       !ui.assign && h('button', { type: 'button', class: 'add', onclick: () => openProject(null), 'aria-label': 'New project' }, icon(PLUS, 16, 1.8), 'New project'),
       !ui.assign && note('')];
 
-    const T = list(cur.id, 'today'), n = T.filter(done).length, F = Math.round(112 * z), M = Math.round(64 * z), W = room - 150, big = fitter(F, 4, W)(cur.name), info = T.length ? n + ' of ' + T.length + ' done' : '';
+    const T = list(cur.id, 'today'), n = T.filter(done).length, F = Math.round(112 * z), W = room - 150, tall = Math.round(.8 * F), big = fitter(F, 4, W)(cur.name),
+      // Every name keeps to the same height, so the lists never move when the project changes
+      M = [64, 56, 48].map(x => Math.round(x * z)).find(x => fitter(x, 4, W)(cur.name)) || Math.floor(tall / 2 / 1.04), info = T.length ? n + ' of ' + T.length + ' done' : '';
     return [h('div', { class: 'top', key: 'top' }, n < T.length && btn('go', () => { ui.tab = 'today'; focusOn(T.find(t => !done(t)).id); }, 'Focus', { title: 'Press F' }), avatar()),
-      h('h1', titleProps(cur), h('button', { type: 'button', draggable: 'false', onclick: () => moved ? null : openPicker(), ...turn(), title: 'Change project', 'aria-label': cur.name + (info ? ', ' + info : '') + '. Change project' },
+      h('h1', titleProps(cur, tall), h('button', { type: 'button', draggable: 'false', onclick: () => moved ? null : openPicker(), ...turn(), title: 'Change project', 'aria-label': cur.name + (info ? ', ' + info : '') + '. Change project' },
         name(big ? [cur.name] : R.wrap(cur.name, fitter(M, 4, W), 2), T.length ? n / T.length : 0, big ? F : M, Math.round(big ? .8 * F : 1.04 * M), -Math.round((big ? F : M) * .05)))),
       h('main', { class: 'cols' }, Object.entries(L).map(([s, label]) => { const l = list(cur.id, s);
         return h('section', { key: s, class: s + (ui.onto === s ? ' onto' : ''), ondragover: e => { if (!held) return; e.preventDefault(); if (ui.onto !== s) set({ onto: s }); },

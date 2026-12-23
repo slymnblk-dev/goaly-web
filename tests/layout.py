@@ -12,4 +12,13 @@ with sync_playwright() as pw:
         p.tap('h1 button');p.tap('.proj:has-text("Redesign")');p.wait_for_timeout(200);assert B('.count')['y']>=B('.name')['y']+B('.name')['height'];shot(p,f'layout{w}');assert not p.errs,p.errs
     p=ctx(b,384,832,seed,True);t=B('.name')['y'];n=B('nav');assert abs(t-92)<3 and abs(832-n['y']-n['height']-56)<2,(t,n) # approved spacing
     for go in('.ava','h1 button'):p.tap(go);p.wait_for_timeout(150);assert abs(B('header')['y']-92)<2;p.tap('.x');p.wait_for_timeout(150)
+    for w,H in((1440,900),(1920,1000),(1100,700),(760,700)): # desktop: the lists stay put whatever the name
+        more=[[f'p_{i}',{'k':'p','name':n,'c':10+i,'v':'9','u':1}] for i,n in enumerate(('Marketing plan for the spring launch','Everything I want to finish before we move house!!'),7)]
+        d=ctx(b,w,H,seed+more);y=[]
+        for i in range(6):
+            r=d.evaluate("()=>{const q=s=>document.querySelector(s).getBoundingClientRect();return [q('.cols').y,q('.name').y,q('.name').bottom,q('.name').right,q('.dk .top').x]}");y.append(r[0]);assert r[1]>=40 and r[2]<=r[0]-60 and r[3]<=r[4],(w,i,r)
+            if i==5:shot(d,f'dname{w}')
+            d.keyboard.press('ArrowRight');d.wait_for_timeout(350)
+        assert max(y)-min(y)<1,(w,y);assert not d.errs
+        if w==1440:assert abs(d.locator('.dk').evaluate("e=>parseFloat(getComputedStyle(e).paddingTop)")-96)<1
     print('layout ok');b.close()
