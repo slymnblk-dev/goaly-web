@@ -6,7 +6,7 @@
   const mem = { get: k => { try { return JSON.parse(localStorage.getItem('goaly.' + k)); } catch (e) { return null; } }, set: (k, v) => { try { v == null ? localStorage.removeItem('goaly.' + k) : localStorage.setItem('goaly.' + k, JSON.stringify(v)); } catch (e) {} } };
 
   // What this screen is showing. Projects and tasks live in the Store.
-  const ui = { view: 'list', tab: 'today', cur: mem.get('project') || '', drag: null, toast: null, draft: null, assign: false, pd: null, ask: '', file: null, focus: null, flash: false, last: '', onto: '', quick: null, slide: null, came: '', said: '' };
+  const ui = { view: 'list', tab: 'today', cur: mem.get('project') || '', drag: null, toast: null, draft: null, assign: false, pd: null, ask: '', file: null, focus: null, flash: false, last: '', onto: '', quick: null, slide: null, came: '', solo: L[mem.get('solo')] ? mem.get('solo') : '', said: '' };
   let today = R.dayKey(Date.now()), toastTimer, flashTimer, press = null, moved = false, held = '';
 
   const set = o => { Object.assign(ui, o); render(); };
@@ -263,7 +263,7 @@
       footer('Save task', saveTask, !R.clean(d.t), d.id && (() => remove(d.id)), true)];
   };
 
-  const settingsPage = () => [pageTop('Goaly 1.4.3'),
+  const settingsPage = () => [pageTop('Goaly 1.5'),
     h('div', { class: 'mid set' }, h('h1', { class: 'big' }, 'Settings'),
       h('div', { class: 'form' },
         choice('New tasks', MINUTES.map(m => [m, String(m)]), minutes(), dm => S.commit([{ id: 'settings', op: 'put', b: { k: 's', dm, v: R.ALWAYS } }]), 'nums'),
@@ -334,6 +334,14 @@
         oninput: e => { ui.quick = { s, t: e.target.value }; }, onkeydown: e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); addQuick(true); } }, onblur: () => addQuick(false) }))
     : !wide() ? null : h('button', { type: 'button', class: 'add', key: 'add', onclick: () => openQuick(s), 'aria-label': 'Add a task to ' + label }, icon(PLUS, 16, 1.8), 'Add task');
 
+  // One list alone: click its title. The choice is kept on this device.
+  const showOnly = s => { mem.set('solo', s || null); set({ solo: s, quick: null }); };
+  const dropOn = s => ({
+    ondragover: e => { if (!held) return; e.preventDefault(); if (ui.onto !== s) set({ onto: s }); },
+    ondrop: e => { e.preventDefault(); const t = S.docs.get(held), id = held; held = ''; ui.onto = ''; if (t && t.s !== s) change([{ id, op: 'merge', b: { s, ...place({ ...t, s }) } }], 'Moved to ' + L[s]); else render(); }
+  });
+  const listTitle = (s, label, l) => [h('span', null, label), l.length > 0 && h('span', { class: 'n' }, s === 'today' ? l.filter(done).length + ' of ' + l.length : String(l.length))];
+
   const desktop = cur => {
     const z = zoom(), room = Math.min(1200, size() - (size() < 1000 ? 80 : 160));
     if (ui.view === 'focus') {
@@ -349,16 +357,17 @@
       !ui.assign && h('button', { type: 'button', class: 'add', onclick: () => openProject(null), 'aria-label': 'New project' }, icon(PLUS, 16, 1.8), 'New project'),
       !ui.assign && note('')];
 
-    const T = list(cur.id, 'today'), n = T.filter(done).length, F = Math.round(112 * z), W = room - 150, tall = Math.round(.8 * F), big = fitter(F, 4, W)(cur.name),
+    const T = list(cur.id, 'today'), n = T.filter(done).length, F = Math.round(112 * z), W = ui.solo ? Math.min(640, room - 70) : room - 150, tall = Math.round(.8 * F), big = fitter(F, 4, W)(cur.name),
       // Every name keeps to the same height, so the lists never move when the project changes
       M = [64, 56, 48].map(x => Math.round(x * z)).find(x => fitter(x, 4, W)(cur.name)) || Math.floor(tall / 2 / 1.04), info = T.length ? n + ' of ' + T.length + ' done' : '';
     return [h('div', { class: 'top', key: 'top' }, avatar()),
       h('h1', titleProps(cur, tall), h('button', { type: 'button', draggable: 'false', onclick: () => moved ? null : openPicker(), ...turn(), title: 'Change project', 'aria-label': cur.name + (info ? ', ' + info : '') + '. Change project' },
         name(big ? [cur.name] : R.wrap(cur.name, fitter(M, 4, W), 2), T.length ? n / T.length : 0, big ? F : M, Math.round(big ? .8 * F : 1.04 * M), -Math.round((big ? F : M) * .05)))),
-      h('main', { class: 'cols' }, Object.entries(L).map(([s, label]) => { const l = list(cur.id, s);
-        return h('section', { key: s, class: s + (ui.onto === s ? ' onto' : ''), ondragover: e => { if (!held) return; e.preventDefault(); if (ui.onto !== s) set({ onto: s }); },
-          ondrop: e => { e.preventDefault(); const t = S.docs.get(held), id = held; held = ''; ui.onto = ''; if (t && t.s !== s) { change([{ id, op: 'merge', b: { s, ...place({ ...t, s }) } }], 'Moved to ' + label); } else render(); } },
-          h('h2', { class: 'head' }, h('span', null, label), l.length > 0 && h('span', { class: 'n' }, s === 'today' ? n + ' of ' + l.length : String(l.length))),
+      ui.solo && h('nav', { class: 'lists', key: 'lists', 'aria-label': 'Lists' }, Object.entries(L).map(([s, label]) => { const on = ui.solo === s;
+        return h('button', { type: 'button', key: s, class: (on ? 'on' : '') + (ui.onto === s ? ' onto' : ''), 'aria-pressed': String(on), title: on ? 'Show all lists' : 'Show only ' + label, onclick: () => showOnly(on ? '' : s), ...dropOn(s) }, listTitle(s, label, list(cur.id, s))); })),
+      h('main', { class: 'cols' + (ui.solo ? ' solo' : ''), key: 'cols' }, Object.entries(L).filter(([s]) => !ui.solo || s === ui.solo).map(([s, label]) => { const l = list(cur.id, s);
+        return h('section', { key: s, class: s + (ui.onto === s ? ' onto' : ''), ...dropOn(s) },
+          h('h2', { class: 'head' }, h('button', { type: 'button', title: 'Show only ' + label, onclick: () => showOnly(s) }, listTitle(s, label, l))),
           h('ul', null, l.map(t => { const d = done(t);
             return h('li', { key: t.id, draggable: 'true', ondragstart: e => { held = t.id; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', t.t); }, ondragend: () => { held = ''; set({ onto: '' }); } },
               h('button', { type: 'button', class: 'task' + (d ? ' did' : ''), 'aria-pressed': String(d), onclick: () => mark(t, !d) }, h('span', { class: 't' }, t.t), t.r && h('span', { class: 'tag' }, 'Daily')),
@@ -384,7 +393,7 @@
     else if (ui.view === 'edit' && ui.draft) page = taskPage(ui.draft);
     else { if (ui.view === 'ask') ui.view = 'pick'; if (ui.view === 'edit' || ui.view === 'proj') ui.view = 'list'; page = (big ? desktop : phone)(current()); }
     if (S.ready && !all.length && (ui.view === 'set' || ui.view === 'replace') === false && ui.toast) page.splice(-1, 0, note(''));
-    window.draw(root, [h('div', { class: cls + (!big && ui.quick ? ' typing' : '') + (big && S.ready && ((ui.view !== 'list' && ui.view !== 'focus') || !all.length) ? ' sheet' : ''), key: cls + (S.ready ? ui.view : 'wait') }, page)]);
+    window.draw(root, [h('div', { class: cls + (big && ui.solo && ui.view === 'list' ? ' one' : '') + (!big && ui.quick ? ' typing' : '') + (big && S.ready && ((ui.view !== 'list' && ui.view !== 'focus') || !all.length) ? ' sheet' : ''), key: cls + (S.ready ? ui.view : 'wait') }, page)]);
     keepDraft();
   }
 
@@ -410,11 +419,11 @@
   document.addEventListener('visibilitychange', () => { if (!document.hidden) { today = R.dayKey(Date.now()); render(); } });
   addEventListener('keydown', e => {
     if (!wide() || !S.ready || ui.view !== 'list' || ui.quick || e.ctrlKey || e.metaKey || e.altKey || e.repeat || !projects().length || /^(INPUT|TEXTAREA)$/.test(e.target.tagName)) return;
-    const k = e.key.toLowerCase(), t = list(current().id, 'today').find(x => !done(x));
+    const k = e.key.toLowerCase(), s = ui.solo || 'today', t = list(current().id, s).find(x => !done(x));
     if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') return step(e.key === 'ArrowRight' ? 1 : -1);
-    if (k === 'n') { e.preventDefault(); openQuick('today'); } else if (k === 'p') { e.preventDefault(); openPicker(); } else if (k === 'f' && t) { ui.tab = 'today'; focusOn(t.id); }
+    if (k === 'n') { e.preventDefault(); openQuick(s); } else if (k === 'p') { e.preventDefault(); openPicker(); } else if (k === 'f' && t) { ui.tab = s; focusOn(t.id); }
   });
-  addEventListener('keydown', e => { if (e.key === 'Escape') { if (ui.quick) set({ quick: null }); else if (ui.drag) set({ drag: null }); else if (ui.view !== 'list' && projects().length) close(); } });
+  addEventListener('keydown', e => { if (e.key === 'Escape') { if (ui.quick) set({ quick: null }); else if (ui.solo && wide() && ui.view === 'list') showOnly(''); else if (ui.drag) set({ drag: null }); else if (ui.view !== 'list' && projects().length) close(); } });
   addEventListener('resize', () => { if (ui.quick) toLine(); }); // the phone keyboard just opened
   let lastW = 0;
   new ResizeObserver(() => { const w = size(); if (w !== lastW) { lastW = w; ui.drag = null; render(); } }).observe(root);

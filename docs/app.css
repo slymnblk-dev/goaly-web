@@ -101,7 +101,8 @@ header .x{width:44px;height:44px;margin-right:-12px;display:flex;align-items:cen
 .dk .title{display:flex;align-items:flex-end}
 .dk .cols{margin-top:72px;display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr) minmax(0,1fr);gap:0 64px}
 .dk section{min-width:0;min-height:45vh;padding-bottom:40px}
-.dk .head{display:flex;gap:10px;margin-bottom:12px;font-size:14px;line-height:20px;font-weight:500;color:var(--quiet);transition:color .15s}
+.dk .head button{display:flex;gap:10px;padding:6px 0;margin:-6px 0;transition:color .15s}.dk .head button:hover{color:var(--ink)}
+.dk .head{margin-bottom:12px;font-size:14px;line-height:20px;font-weight:500;color:var(--quiet);transition:color .15s}
 .dk .head .n{font-weight:400;color:var(--quiet);font-variant-numeric:tabular-nums}
 .dk .today .head{color:var(--ink)}.dk .today .n{color:var(--quiet)}
 .dk .onto .head,.dk .onto .n{color:var(--gold)}
@@ -134,6 +135,17 @@ header .x{width:44px;height:44px;margin-right:-12px;display:flex;align-items:cen
 .dk section:hover button.add,.dk .cols button.add:focus-visible{animation:none}
 }
 @keyframes leave{to{opacity:0}}
+
+/* One list alone, in the middle */
+.dk .lists{margin-top:66px;display:flex;gap:28px;font-size:16px;line-height:24px;font-weight:500;color:var(--quiet)}
+.dk .lists button{padding:6px 0;transition:color .15s}
+.dk .lists button.on,.dk .lists button:hover{color:var(--ink)}.dk .lists .onto,.dk .lists .onto .n{color:var(--gold)}
+.dk .lists .n{margin-left:8px;font-weight:400;color:var(--quiet);font-variant-numeric:tabular-nums}
+.one .title,.one .lists,.one .cols{width:100%;max-width:640px;margin-left:auto;margin-right:auto}
+.one .cols{display:block;margin-top:14px}.one .head{display:none}
+.one .task,.one .today .task,.one .add input,.one .today .add input{font-size:26px;line-height:34px;letter-spacing:-.025em}
+.one .task{min-height:60px}.one .task:not(.did){color:var(--ink)}
+.one .add,.one .add input{height:60px}.one button.add{font-size:17px}.one .acts{top:12px}
 
 /* Desktop pages: one calm column in the middle */
 .sheet{padding:clamp(28px,13vh,150px) max(40px,calc((100% - 560px)/2)) 40px}
