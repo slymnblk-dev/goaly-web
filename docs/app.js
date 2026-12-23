@@ -259,7 +259,7 @@
       footer('Save task', saveTask, !R.clean(d.t), d.id && (() => remove(d.id)), true)];
   };
 
-  const settingsPage = () => [pageTop('Goaly 2.0'),
+  const settingsPage = () => [pageTop('Goaly 2.1'),
     h('div', { class: 'mid set' }, h('h1', { class: 'big' }, 'Settings'),
       h('div', { class: 'form' },
         choice('New tasks', MINUTES.map(m => [m, String(m)]), minutes(), dm => S.commit([{ id: 'settings', op: 'put', b: { k: 's', dm, v: R.ALWAYS } }]), 'nums'),
@@ -388,7 +388,7 @@
     else { if (ui.view === 'ask') ui.view = 'pick'; if (ui.view === 'edit' || ui.view === 'proj') ui.view = 'list'; page = (big ? desktop : phone)(current()); }
     if (S.ready && !all.length && ui.view !== 'set' && ui.view !== 'replace' && ui.toast) page.splice(-1, 0, note());
     drawing = true;
-    window.draw(root, [h('div', { class: cls + (big && ui.view === 'focus' && ui.focus && ui.focus.id && ui.focus.at ? ' run' : '') + (!big && ui.quick ? ' typing' : '') + (big && S.ready && ((ui.view !== 'list' && ui.view !== 'focus') || !all.length) ? ' sheet' : ''), key: cls + (S.ready ? ui.view : 'wait') }, page)]);
+    window.draw(root, [h('div', { class: cls + (S.ready && ui.view === 'focus' && ui.focus && ui.focus.id && ui.focus.at ? ' run' : '') + (!big && ui.quick ? ' typing' : '') + (big && S.ready && ((ui.view !== 'list' && ui.view !== 'focus') || !all.length) ? ' sheet' : ''), key: cls + (S.ready ? ui.view : 'wait') }, page)]);
     drawing = false;
     keepDraft();
   }
@@ -430,10 +430,13 @@
   addEventListener('keydown', e => { if (e.key === 'Escape') { if (ui.quick) set({ quick: null }); else if (ui.solo && wide() && ui.view === 'list') showOnly(''); else if (ui.drag) set({ drag: null }); else if (ui.view !== 'list' && projects().length) close(); } });
   // After a mouse click no button keeps the keyboard outline, so the next key doesn't draw a box around it.
   addEventListener('click', e => { const el = document.activeElement; if (e.detail && wide() && el && el.tagName === 'BUTTON') el.blur(); });
-  // Desktop focus: after 3 seconds without the mouse or a key, only the task and its time stay (see .still in app.css).
-  let stillTimer, mouse = '';
+  // Focus: after 3 seconds without a touch, the mouse or a key, only the task and its time stay (see .still in app.css).
+  let stillTimer, mouse = '', woke = false;
   const wake = () => { root.classList.remove('still'); clearTimeout(stillTimer); stillTimer = setTimeout(() => root.classList.add('still'), 3000); };
   addEventListener('pointermove', e => { const at = e.clientX + ',' + e.clientY; if (at !== mouse) { mouse = at; wake(); } }, { passive: true }); // browsers also report moves when only the page changed
+  // The tap that brings the buttons back must not press one of them.
+  addEventListener('pointerdown', () => { woke = root.classList.contains('still') && !!root.querySelector('.run'); }, { passive: true, capture: true });
+  addEventListener('click', e => { if (woke && e.detail) { woke = false; e.stopPropagation(); e.preventDefault(); } }, true);
   for (const k of ['pointerdown', 'keydown', 'wheel']) addEventListener(k, wake, { passive: true, capture: true });
   wake();
   addEventListener('resize', () => { if (ui.quick) toLine(); }); // the phone keyboard just opened

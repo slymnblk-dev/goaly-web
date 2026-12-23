@@ -170,8 +170,8 @@ header .x{width:44px;height:44px;margin-right:-12px;display:flex;align-items:cen
 .sheet .note{margin-top:auto}
 .dk .focus{margin:auto;width:100%;max-width:860px;padding-bottom:72px}
 .dk .focus .line{margin-top:44px;max-width:640px}.dk .focus .line+.time{max-width:640px}
-.dk header,.dk .focus .does{transition:opacity .4s}
-@media(hover:hover){.still .run{cursor:none}.still .run header,.still .run .does{opacity:0;pointer-events:none}}
+header,.bar,.dk .focus .does{transition:opacity .4s}
+.still .run{cursor:none}.still .run header,.still .run .does,.still .run .bar{opacity:0;pointer-events:none}
 .dk .focus .does{margin-top:44px}
 .dk header{margin-top:-20px}
 .sheet header{margin-top:0}
