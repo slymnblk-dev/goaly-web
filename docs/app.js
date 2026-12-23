@@ -269,7 +269,7 @@
       footer('Save task', saveTask, !R.clean(d.t), d.id && (() => remove(d.id)), true)];
   };
 
-  const settingsPage = () => [pageTop('Goaly 1.8'),
+  const settingsPage = () => [pageTop('Goaly 1.9'),
     h('div', { class: 'mid set' }, h('h1', { class: 'big' }, 'Settings'),
       h('div', { class: 'form' },
         choice('New tasks', MINUTES.map(m => [m, String(m)]), minutes(), dm => S.commit([{ id: 'settings', op: 'put', b: { k: 's', dm, v: R.ALWAYS } }]), 'nums'),
@@ -340,7 +340,7 @@
         oninput: e => { ui.quick = { s, t: e.target.value }; }, onkeydown: e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); addQuick(true); } }, onblur: () => addQuick(false) }))
     : !wide() ? null : h('button', { type: 'button', class: 'add', key: 'add', onclick: () => openQuick(s), 'aria-label': 'Add a task to ' + label }, icon(PLUS, 16, 1.8), 'Add task');
 
-  // One list alone: click its title. The choice is kept on this device.
+  // One list alone: click its title and it opens up. The choice is kept on this device.
   const showOnly = s => { mem.set('solo', s || null); set({ solo: s, quick: null }); };
   const dropOn = s => ({
     ondragover: e => { if (!held) return; e.preventDefault(); if (ui.onto !== s) set({ onto: s }); },
@@ -363,17 +363,15 @@
       !ui.assign && h('button', { type: 'button', class: 'add', onclick: () => openProject(null), 'aria-label': 'New project' }, icon(PLUS, 16, 1.8), 'New project'),
       !ui.assign && note('')];
 
-    const T = list(cur.id, 'today'), n = T.filter(done).length, F = Math.round(112 * z), W = ui.solo ? Math.min(640, room - 70) : room - 150, tall = Math.round(.8 * F), big = fitter(F, 4, W)(cur.name),
+    const T = list(cur.id, 'today'), n = T.filter(done).length, F = Math.round(112 * z), W = room - 150, tall = Math.round(.8 * F), big = fitter(F, 4, W)(cur.name),
       // Every name keeps to the same height, so the lists never move when the project changes
       M = [64, 56, 48].map(x => Math.round(x * z)).find(x => fitter(x, 4, W)(cur.name)) || Math.floor(tall / 2 / 1.04), info = T.length ? n + ' of ' + T.length + ' done' : '';
     return [h('div', { class: 'top', key: 'top' }, avatar()),
       h('h1', titleProps(cur, tall), h('button', { type: 'button', draggable: 'false', onclick: () => moved ? null : openPicker(), ...turn(), title: 'Change project', 'aria-label': cur.name + (info ? ', ' + info : '') + '. Change project' },
         name(big ? [cur.name] : R.wrap(cur.name, fitter(M, 4, W), 2), T.length ? n / T.length : 0, big ? F : M, Math.round(big ? .8 * F : 1.04 * M), -Math.round((big ? F : M) * .05)))),
-      ui.solo && h('nav', { class: 'lists', key: 'lists', 'aria-label': 'Lists' }, Object.entries(L).map(([s, label]) => { const on = ui.solo === s;
-        return h('button', { type: 'button', key: s, class: (on ? 'on' : '') + (ui.onto === s ? ' onto' : ''), 'aria-pressed': String(on), title: on ? 'Show all lists' : 'Show only ' + label, onclick: () => showOnly(on ? '' : s), ...dropOn(s) }, listTitle(s, label, list(cur.id, s))); })),
-      h('main', { class: 'cols' + (ui.solo ? ' solo' : ''), key: 'cols' }, Object.entries(L).filter(([s]) => !ui.solo || s === ui.solo).map(([s, label]) => { const l = list(cur.id, s);
-        return h('section', { key: s, class: s + (ui.onto === s ? ' onto' : ''), ...dropOn(s) },
-          h('h2', { class: 'head' }, h('button', { type: 'button', title: 'Show only ' + label, onclick: () => showOnly(s) }, listTitle(s, label, l))),
+      h('main', { class: 'cols' + (ui.solo ? ' solo' : ''), key: 'cols' }, Object.entries(L).map(([s, label]) => { const l = list(cur.id, s);
+        return h('section', { key: s, class: s + (ui.solo === s ? ' on' : '') + (ui.onto === s ? ' onto' : ''), ...dropOn(s) },
+          h('h2', { class: 'head' }, h('button', { type: 'button', 'aria-expanded': String(ui.solo === s), title: ui.solo === s ? 'Show all lists' : 'Open ' + label, onclick: () => showOnly(ui.solo === s ? '' : s) }, listTitle(s, label, l), ui.solo === s && h('span', { class: 'back' }, 'All lists'))),
           h('ul', null, l.map(t => { const d = done(t);
             return h('li', { key: t.id, draggable: 'true', ondragstart: e => { held = t.id; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', t.t); }, ondragend: () => { held = ''; set({ onto: '' }); } },
               h('button', { type: 'button', class: 'task' + (d ? ' did' : ''), 'aria-pressed': String(d), onclick: () => mark(t, !d) }, h('span', { class: 't' }, t.t), t.r && h('span', { class: 'tag' }, 'Daily')),
@@ -399,7 +397,7 @@
     else if (ui.view === 'edit' && ui.draft) page = taskPage(ui.draft);
     else { if (ui.view === 'ask') ui.view = 'pick'; if (ui.view === 'edit' || ui.view === 'proj') ui.view = 'list'; page = (big ? desktop : phone)(current()); }
     if (S.ready && !all.length && (ui.view === 'set' || ui.view === 'replace') === false && ui.toast) page.splice(-1, 0, note(''));
-    window.draw(root, [h('div', { class: cls + (big && ui.solo && ui.view === 'list' ? ' one' : '') + (big && ui.view === 'focus' && ui.focus && ui.focus.id && ui.focus.at ? ' run' : '') + (!big && ui.quick ? ' typing' : '') + (big && S.ready && ((ui.view !== 'list' && ui.view !== 'focus') || !all.length) ? ' sheet' : ''), key: cls + (S.ready ? ui.view : 'wait') }, page)]);
+    window.draw(root, [h('div', { class: cls + (big && ui.view === 'focus' && ui.focus && ui.focus.id && ui.focus.at ? ' run' : '') + (!big && ui.quick ? ' typing' : '') + (big && S.ready && ((ui.view !== 'list' && ui.view !== 'focus') || !all.length) ? ' sheet' : ''), key: cls + (S.ready ? ui.view : 'wait') }, page)]);
     keepDraft();
   }
 

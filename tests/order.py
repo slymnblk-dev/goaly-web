@@ -12,5 +12,5 @@ with sync_playwright() as pw:
         d=ctx(b,w,H,seed);r=d.evaluate("()=>[...document.querySelectorAll('section')].map(s=>[s.querySelector('.head span').textContent,s.getBoundingClientRect().x,s.getBoundingClientRect().width])")
         assert [x[0] for x in r]==O and r[0][1]<r[1][1]<r[2][1] and r[2][2]>r[0][2]*1.2 and d.evaluate('()=>document.documentElement.scrollWidth')<=w,r    # Today is the widest
         d.hover('.today .task');shot(d,f'Order{w}');d.keyboard.press('n');assert d.locator('.today #quick').count()==1;d.keyboard.press('Escape')
-        d.click('.today .head button');assert [x.strip('0123456789 of\n') for x in d.locator('.lists button span:first-child').all_inner_texts()]==O;assert not d.errs,d.errs
+        d.click('.today .head button');assert not d.errs,d.errs
     print('order ok');b.close()

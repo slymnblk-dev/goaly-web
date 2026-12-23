@@ -100,7 +100,8 @@ header .x{width:44px;height:44px;margin-right:-12px;display:flex;align-items:cen
 .dk .ava span{width:32px;height:32px}
 .dk .name{letter-spacing:-.04em}
 .dk .title{display:flex;align-items:flex-end}
-.dk .cols{margin-top:72px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1.5fr);gap:0 64px}
+.dk .cols{margin-top:72px;display:flex}
+.dk section{flex:1 1 0;margin-right:64px}.dk section.today{flex-grow:1.5;margin-right:0}
 .dk section{min-width:0;min-height:45vh;padding-bottom:40px}
 .dk .head button{display:flex;gap:10px;padding:6px 0;margin:-6px 0;transition:color .15s}.dk .head button:hover{color:var(--ink)}
 .dk .head{margin-bottom:12px;font-size:14px;line-height:20px;font-weight:500;color:var(--quiet);transition:color .15s}
@@ -137,16 +138,21 @@ header .x{width:44px;height:44px;margin-right:-12px;display:flex;align-items:cen
 }
 @keyframes leave{to{opacity:0}}
 
-/* One list alone, in the middle */
-.dk .lists{margin-top:66px;display:flex;gap:28px;font-size:16px;line-height:24px;font-weight:500;color:var(--quiet)}
-.dk .lists button{padding:6px 0;transition:color .15s}
-.dk .lists button.on,.dk .lists button:hover{color:var(--ink)}.dk .lists .onto,.dk .lists .onto .n{color:var(--gold)}
-.dk .lists .n{margin-left:8px;font-weight:400;color:var(--quiet);font-variant-numeric:tabular-nums}
-.one .title,.one .lists,.one .cols{width:100%;max-width:640px;margin-left:auto;margin-right:auto}
-.one .cols{display:block;margin-top:14px}.one .head{display:none}
-.one .task,.one .today .task,.one .add input,.one .today .add input{font-size:26px;line-height:34px;letter-spacing:-.025em}
-.one .task{min-height:60px}.one .task:not(.did){color:var(--ink)}
-.one .add,.one .add input{height:60px}.one button.add{font-size:17px}.one .acts{top:12px}
+/* Click a list's title and that list opens up: it slides under the project name while the other two leave */
+.dk .cols{--open:.5s cubic-bezier(.3,.8,.2,1)}
+.dk section{transition:flex-grow var(--open),margin var(--open),opacity .2s .1s,visibility 0s}
+.dk .head{white-space:nowrap}
+.dk .task,.dk .add,.dk .add input{transition:color .15s,font-size var(--open),line-height var(--open),min-height var(--open),height var(--open)}
+.dk .solo section{flex-grow:0;margin-right:0}
+.dk .solo section.on{flex-grow:1}
+.dk .solo section:not(.on){height:0;min-height:0;padding:0;overflow:hidden;opacity:0;visibility:hidden;transition:flex-grow var(--open),margin var(--open),opacity .12s,visibility 0s .12s}
+.dk .solo .on .head{color:var(--ink)}
+.dk .solo .on ul,.dk .solo .on>.add{max-width:760px}
+.dk .solo .on .task,.dk .solo .on .add input{font-size:26px;line-height:34px;letter-spacing:-.025em}
+.dk .solo .on .task{min-height:60px}.dk .solo .on .task:not(.did){color:var(--ink)}
+.dk .solo .on .add{height:60px}.dk .solo .on .add input{height:60px}.dk .solo .on button.add{font-size:17px}.dk .solo .on .acts{top:12px}
+.dk .back{margin-left:8px;font-weight:400;color:var(--rest);transition:color .15s;animation:come .3s .25s backwards}.dk .head button:hover .back{color:var(--ink)}
+@keyframes come{from{opacity:0}}
 
 /* Desktop pages: one calm column in the middle */
 .sheet{padding:clamp(28px,13vh,150px) max(40px,calc((100% - 560px)/2)) 40px}
@@ -171,7 +177,6 @@ header .x{width:44px;height:44px;margin-right:-12px;display:flex;align-items:cen
 .dk .focus .does{margin-top:44px}
 .dk header{margin-top:-20px}
 .sheet header{margin-top:0}
-@media(max-width:999px){.dk{padding-left:40px;padding-right:40px}.dk .top{right:40px}.dk .cols{gap:0 32px;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1.3fr)}.dk .today .task,.dk .today .add input{font-size:19px;line-height:26px}.sheet{padding-left:max(40px,calc((100% - 560px)/2));padding-right:max(40px,calc((100% - 560px)/2))}}
+@media(max-width:999px){.dk{padding-left:40px;padding-right:40px}.dk .top{right:40px}.dk section{margin-right:32px}.dk section.today{flex-grow:1.3}.dk .today .task,.dk .today .add input{font-size:19px;line-height:26px}.sheet{padding-left:max(40px,calc((100% - 560px)/2));padding-right:max(40px,calc((100% - 560px)/2))}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
-@media(max-width:999px){.dk{padding-left:40px;padding-right:40px}.dk .cols{gap:40px 28px}}
 @media(prefers-reduced-motion:reduce) and (hover:hover){.dk .cols section:not(:hover) button.add:not(:focus-visible){animation:leave .01s 3s forwards!important}}
