@@ -259,7 +259,7 @@
       footer('Save task', saveTask, !R.clean(d.t), d.id && (() => remove(d.id)), true)];
   };
 
-  const settingsPage = () => [pageTop('Goaly 2.1'),
+  const settingsPage = () => [pageTop('Goaly 2.2'),
     h('div', { class: 'mid set' }, h('h1', { class: 'big' }, 'Settings'),
       h('div', { class: 'form' },
         choice('New tasks', MINUTES.map(m => [m, String(m)]), minutes(), dm => S.commit([{ id: 'settings', op: 'put', b: { k: 's', dm, v: R.ALWAYS } }]), 'nums'),
@@ -272,7 +272,7 @@
     if (ui.view === 'focus') {
       const f = focusNow(), tall = R.wrap(f.title, fitter(60, 5, room), 9).length > 4, fs = tall ? 46 : 60;
       return [pageTop(cur.name, 'Leave focus'),
-        h('div', { class: 'mid' }, h('h1', { class: 'focus', 'aria-label': f.title }, name(R.wrap(f.title, fitter(fs, 5, room), tall ? 6 : 4), f.share, fs, tall ? 48 : 60, 0)), focusTime(f)),
+        h('div', { class: 'mid center' }, h('h1', { class: 'focus', 'aria-label': f.title }, name(R.wrap(f.title, fitter(fs, 5, room), tall ? 6 : 4), f.share, fs, tall ? 48 : 60, 0)), focusTime(f)),
         h('div', { class: 'bar' }, h('div', { class: 'tabs' }, f.acts.map(([c, t, go]) => btn(c, go, t))), f.now && !ui.flash && ring('Task done', () => finish(f.now, f.next), true))];
     }
     if (ui.view === 'pick') return [pageTop(ui.assign ? 'Move to' : { today: 'Projects, today', week: 'Projects, this week', backlog: 'Projects, backlog' }[ui.tab]),
@@ -341,7 +341,7 @@
   const desktop = cur => {
     const z = zoom(), room = Math.min(1200, size() - (size() < 1000 ? 80 : 160));
     if (ui.view === 'focus') {
-      const f = focusNow(), W = Math.min(860, room), T = Math.round(80 * z), tall = R.wrap(f.title, fitter(T, 4, W), 9).length > 3, fs = tall ? Math.round(56 * z) : T;
+      const f = focusNow(), W = Math.min(640, room), T = Math.round(80 * z), tall = R.wrap(f.title, fitter(T, 4, W), 9).length > 3, fs = tall ? Math.round(56 * z) : T;
       return [pageTop(cur.name, 'Leave focus'),
         h('main', { class: 'focus' }, h('h1', { 'aria-label': f.title }, name(even(f.title, fs, 4, W, tall ? 5 : 3), f.share, fs, Math.round(fs * 1.04), 0)), focusTime(f),
           h('div', { class: 'does' }, f.now && !ui.flash && btn('gold', () => finish(f.now, f.next), 'Done', { 'aria-label': 'Task done' }), f.acts.map(([c, t, go]) => btn(c, go, t))))];

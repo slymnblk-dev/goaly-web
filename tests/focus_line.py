@@ -30,4 +30,14 @@ with sync_playwright() as pw:
         p=ctx(b,w,H,long,True);pull(p,'Prepare the',130);p.mouse.up();p.wait_for_timeout(300);fwd(p,60);assert near(part(p),.25) and text(p)=='180 min left 240 min',text(p)
         r=p.evaluate("()=>[document.querySelector('.time').getBoundingClientRect().bottom,document.querySelector('.bar').getBoundingClientRect().top,document.documentElement.scrollWidth]");assert r[0]<=r[1] and r[2]<=w,(w,r)
         fwd(p,300);r=p.evaluate("()=>[document.querySelector('.time').getBoundingClientRect().bottom,document.querySelector('.bar').getBoundingClientRect().top]");assert r[0]<=r[1],(w,r);shot(p,f'LineLong{w}');assert not p.errs,p.errs
+    # the task and its time sit in the middle of the screen
+    box=lambda p:p.evaluate("()=>{const a=document.querySelector('.name').getBoundingClientRect(),l=document.querySelector('.line').getBoundingClientRect(),t=document.querySelector('.time').getBoundingClientRect(),r=Math.max(...[...document.querySelectorAll('.name>span>span')].map(e=>e.getBoundingClientRect().right));return {x:(l.left+l.right)/2,y:(a.top+t.bottom)/2,top:a.top,r,line:l.right}}")
+    for data in(seed,long):
+        for w,H,t in((320,568,1),(360,640,1),(384,832,1),(412,915,1),(720,650,0),(1000,700,0),(1440,900,0),(1920,1080,0),(832,384,0)):
+            p=ctx(b,w,H,data,bool(t))
+            if t:pull(p,'Prepare the' if data is long else 'Fix the signup',130);p.mouse.up()
+            else:p.hover('.today li:nth-child(2) .task');p.click('.today li:nth-child(2) .acts .gold')
+            p.wait_for_timeout(400);q=box(p);assert abs(q['x']-w/2)<=1 and q['r']<=q['line']+4,(w,q)
+            if H>600:assert abs(q['y']-H/2)<=H*.05 and q['top']>40,(w,H,q)
+            shot(p,f'Mid{w}{"L" if data is long else ""}');assert not p.errs,p.errs
     print('focus line ok');b.close()

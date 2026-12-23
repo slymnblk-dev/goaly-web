@@ -90,8 +90,9 @@ header .x{width:44px;height:44px;margin-right:-12px;display:flex;align-items:cen
 .ph .info{margin-top:28px;font-size:16px;line-height:22px;color:var(--quiet)}
 .ph .info.l{font-size:22px;line-height:28px;font-weight:500;letter-spacing:-.02em}
 .ph .small{margin-top:20px}
-.ph .focus{margin:44px 0 0 -3px}
-@media(max-height:720px){.ph .list{margin-top:18px}.ph .big,.ph textarea,.ph .focus{margin-top:20px}.ph .form{margin-top:16px}}
+.ph .center{display:flex;flex-direction:column;padding-bottom:36px}.ph .center>*{flex:none}
+.ph .focus{margin:auto 0 0 -3px}.ph .center .time{margin-bottom:auto}
+@media(max-height:720px){.ph .list{margin-top:18px}.ph .big,.ph textarea{margin-top:20px}.ph .form{margin-top:16px}}
 @media(max-height:460px){.ph textarea{margin-top:4px}}
 @media(max-width:350px){.ph .tabs{gap:15px}}
 
@@ -168,8 +169,8 @@ header .x{width:44px;height:44px;margin-right:-12px;display:flex;align-items:cen
 .sheet .proj{flex:1;min-width:0;padding:10px 0;font-size:32px;line-height:40px;font-weight:600;letter-spacing:-.035em;overflow-wrap:anywhere}
 .sheet .pick .acts{top:12px}
 .sheet .note{margin-top:auto}
-.dk .focus{margin:auto;width:100%;max-width:860px;padding-bottom:72px}
-.dk .focus .line{margin-top:44px;max-width:640px}.dk .focus .line+.time{max-width:640px}
+.dk .focus{margin:auto;width:100%;max-width:640px;padding-bottom:max(0px,calc(var(--air) - 56px))}
+.dk .focus .line{margin-top:44px}
 header,.bar,.dk .focus .does{transition:opacity .4s}
 .still .run{cursor:none}.still .run header,.still .run .does,.still .run .bar{opacity:0;pointer-events:none}
 .dk .focus .does{margin-top:44px}
