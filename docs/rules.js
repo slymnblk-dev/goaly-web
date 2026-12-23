@@ -20,6 +20,11 @@
   const isVisible = (t, today) => !!t.r || !t.d || t.d >= today;
   const until = (d, r) => d && !r ? d : ALWAYS;
 
+  // A task follows the focus time from Settings until it gets its own (own). Older tasks have no such mark:
+  // there 25, the first default, means nobody chose it.
+  const DEFAULT = 25;
+  const minutes = (t, setting) => t.own || t.m !== DEFAULT ? t.m : setting;
+
   // Whole letters only. At least one once something is done, never all before everything is.
   const fill = (total, share) => {
     if (!(share > 0)) return 0;
@@ -87,7 +92,7 @@
     const old = map.get(o.id);
     if (!old) return { id: o.id, op: 'del' };
     if (o.op !== 'merge') return { id: o.id, op: 'put', b: old };
-    return { id: o.id, op: 'merge', b: Object.fromEntries(Object.keys(o.b).map(k => [k, old[k]])) };
+    return { id: o.id, op: 'merge', b: Object.fromEntries(Object.keys(o.b).map(k => [k, k in old ? old[k] : false])) };
   });
 
   // Reads a backup file. Returns null unless every part of it makes sense.
@@ -109,7 +114,7 @@
       const name = chars(clean(t.t)).slice(0, 80).join('');
       if (!name) return null;
       const r = !!t.r && t.s === 'today', d = /^\d{4}-\d\d-\d\d$/.test(t.d) ? t.d : '';
-      docs.set(t.id, { k: 't', p: t.p, s: t.s, t: name, m: num(t.m) && t.m >= 1 && t.m <= 600 ? Math.round(t.m) : 25, r, d, c: num(t.c) ? t.c : 0, v: until(d, r) });
+      docs.set(t.id, { k: 't', p: t.p, s: t.s, t: name, m: num(t.m) && t.m >= 1 && t.m <= 600 ? Math.round(t.m) : DEFAULT, own: t.own === true, r, d, c: num(t.c) ? t.c : 0, v: until(d, r) });
     }
     return docs;
   };
@@ -117,9 +122,9 @@
     const of = k => [...all].filter(([, b]) => b.k === k), projects = of('p').map(([id, b]) => ({ id, name: b.name, c: b.c }));
     const known = new Set(projects.map(p => p.id));
     return JSON.stringify({ app: 'goaly', version: 1, saved: new Date(now).toISOString(), projects,
-      tasks: of('t').filter(([, b]) => known.has(b.p)).map(([id, b]) => ({ id, p: b.p, s: b.s, t: b.t, m: b.m, r: b.r, d: b.d, c: b.c })) }, null, 1);
+      tasks: of('t').filter(([, b]) => known.has(b.p)).map(([id, b]) => ({ id, p: b.p, s: b.s, t: b.t, m: b.m, own: !!b.own, r: b.r, d: b.d, c: b.c })) }, null, 1);
   };
 
-  const Rules = { LISTS, ALWAYS, chars, clean, dayKey, isDone, isVisible, until, fill, paint, wrap, taken, elapsed, join, apply, invert, readBackup, writeBackup };
+  const Rules = { LISTS, ALWAYS, DEFAULT, minutes, chars, clean, dayKey, isDone, isVisible, until, fill, paint, wrap, taken, elapsed, join, apply, invert, readBackup, writeBackup };
   if (typeof module !== 'undefined') module.exports = Rules; else window.Rules = Rules;
 }

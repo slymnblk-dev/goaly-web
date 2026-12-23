@@ -14,7 +14,8 @@ a.equal(R.elapsed({acc:5,at:10},30),25);a.equal(R.elapsed({acc:5,at:0},30),5);a.
 const m=new Map([['x',{a:1,b:2}]]),inv=R.invert(m,[{id:'x',op:'merge',b:{a:9}},{id:'y',op:'put',b:{}}]);
 a.deepEqual(inv,[{id:'x',op:'merge',b:{a:1}},{id:'y',op:'del'}]);
 a.deepEqual(R.join({id:'x',op:'put',b:{a:1}},{id:'x',op:'merge',b:{a:2}}),{id:'x',op:'put',b:{a:2}});
-const all=new Map([['p_1',{k:'p',name:'A',c:1,v:'9'}],['t_1',{k:'t',p:'p_1',s:'today',t:'Hi',m:25,r:true,d:'',c:2,v:'9'}],['t_2',{k:'t',p:'p_gone',s:'week',t:'orphan',m:25,r:false,d:'',c:2,v:'9'}],['settings',{k:'s',dm:25,v:'9'}]]);
+const all=new Map([['p_1',{k:'p',name:'A',c:1,v:'9'}],['t_1',{k:'t',p:'p_1',s:'today',t:'Hi',m:25,own:false,r:true,d:'',c:2,v:'9'}],['t_2',{k:'t',p:'p_gone',s:'week',t:'orphan',m:25,r:false,d:'',c:2,v:'9'}],['settings',{k:'s',dm:25,v:'9'}]]);
 const b=R.readBackup(R.writeBackup(all,0));a.deepEqual([...b],[...all].slice(0,2));
 for(const x of ['','{','{}','[]','null','{"app":"goaly","projects":[],"tasks":[]}','{"app":"goaly","projects":[{"id":"p_1","name":"A"}],"tasks":[{"id":"t_1","p":"p_9","s":"today","t":"x"}]}','{"app":"goaly","projects":[{"id":"../x","name":"A"}],"tasks":[]}','{"app":"goaly","projects":[null],"tasks":[]}'])a.equal(R.readBackup(x),null);
+{const w=R.writeBackup(new Map([['p_1',{k:'p',name:'A',c:1}],['t_1',{k:'t',p:'p_1',s:'today',t:'x',m:25,own:true,r:false,d:'',c:1}],['t_2',{k:'t',p:'p_1',s:'today',t:'y',m:25,r:false,d:'',c:2}]]),0),b=R.readBackup(w);if(R.minutes(b.get('t_1'),45)!==25||R.minutes(b.get('t_2'),45)!==45||R.minutes({m:60},45)!==60)throw new Error('minutes');}
 console.log('rules ok');

@@ -22,7 +22,8 @@
   const list = (p, s) => tasks(p).filter(t => t.s === s);
   const done = t => R.isDone(t, today);
   const current = () => { const all = projects(); return all.find(p => p.id === ui.cur) || all[0] || null; };
-  const minutes = () => (S.docs.get('settings') || {}).dm || 25;
+  const minutes = () => (S.docs.get('settings') || {}).dm || R.DEFAULT;
+  const timeOf = t => R.minutes(t, minutes());
   const many = n => n === 1 ? '1 task' : n + ' tasks';
   const goTo = id => { ui.cur = id; mem.set('project', id); };
 
@@ -54,7 +55,7 @@
     const old = d.id && S.docs.get(d.id), cur = current(), p = S.docs.has(d.p) ? d.p : cur.id;
     const away = p !== cur.id || (!wide() && d.s !== ui.tab) || (wide() && old && old.s !== d.s);
     const where = p !== cur.id ? S.docs.get(p).name : L[d.s];
-    const b = { p, s: d.s, t, m: d.m, ...place({ s: d.s, r: d.r, d: old ? old.d : '' }) };
+    const b = { p, s: d.s, t, m: d.m, own: !!d.own, ...place({ s: d.s, r: d.r, d: old ? old.d : '' }) };
     if (old) change([{ id: d.id, op: 'merge', b }], away ? 'Moved to ' + where : 'Saved');
     else change([{ id: newId('t'), op: 'put', b: { k: 't', c: Date.now(), ...b } }], away ? 'Added to ' + where : 'Task added');
   };
@@ -75,7 +76,7 @@
   // ---------- Pages ----------
   const type = id => { const el = document.getElementById(id); if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); } };
   const openTask = d => { set({ view: 'edit', draft: d, drag: null }); type('task-name'); };
-  const editTask = t => openTask({ id: t.id, t: t.t, p: t.p, s: t.s, m: t.m, r: !!t.r });
+  const editTask = t => openTask({ id: t.id, t: t.t, p: t.p, s: t.s, m: t.m, own: !!t.own, r: !!t.r });
   const openProject = p => { set({ view: 'proj', pd: { id: p ? p.id : '', t: p ? p.name : '' }, drag: null }); type('project-name'); };
   const close = () => {
     clearTimeout(flashTimer);
@@ -101,7 +102,7 @@
     const open = T.filter(t => !done(t) || (ui.flash && t.id === f.id));
     let now = open.find(t => t.id === f.id);
     if (!now && open[0]) { now = open[0]; saveFocus({ id: now.id, acc: 0, at: Date.now() }); } // it was done or deleted on another device
-    const F = ui.focus || f, total = (now ? now.m : 25) * 60000, ms = R.elapsed(F, Date.now()), left = Math.ceil((total - ms) / 60000);
+    const F = ui.focus || f, min = now ? timeOf(now) : 1, total = min * 60000, ms = R.elapsed(F, Date.now()), left = Math.ceil((total - ms) / 60000);
     const next = open.length > 1 ? open[(open.indexOf(now) + 1) % open.length] : null;
     const acts = [];
     if (now && !ui.flash) {
@@ -110,7 +111,7 @@
     }
     const last = ui.last && S.docs.get(ui.last);
     if (last && done(last) && !ui.flash) acts.push(['quiet', 'Undo', () => { mark(last, false); const id = ui.last; ui.last = ''; focusOn(id, false); }]);
-    return { now, next, acts, title: now ? now.t : ui.tab === 'today' ? 'Done for today' : 'All done', share: now && !ui.flash ? Math.min(1, ms / total) : 1, paused: !ui.flash && !F.at, all: now && !ui.flash && left > 0 ? now.m + ' min' : '',
+    return { now, next, acts, title: now ? now.t : ui.tab === 'today' ? 'Done for today' : 'All done', share: now && !ui.flash ? Math.min(1, ms / total) : 1, paused: !ui.flash && !F.at, all: now && !ui.flash && left > 0 ? min + ' min' : '',
       time: !now ? 'Every ' + current().name + ' task is finished.' : ui.flash ? 'Done' : left > 0 ? left + ' min left' : 'Time’s up. Finish when you’re ready.' };
   };
 
@@ -248,23 +249,29 @@
     h('div', { class: wide() ? 'does' : 'bar', style: wide() ? null : 'font-size:16px' }, btn('plain', close, 'Keep it'), btn('del', act, yes))];
 
   const taskPage = d => {
-    const put = o => { ui.draft = { ...ui.draft, ...o }; render(); }, p = S.docs.get(d.p) || current(), mins = [...new Set([...MINUTES, d.m])].sort((a, b) => a - b);
+    const put = o => { ui.draft = { ...ui.draft, ...o }; render(); }, p = S.docs.get(d.p) || current(), mine = timeOf(d), mins = [...new Set([...MINUTES, mine])].sort((a, b) => a - b);
     return [pageTop(d.id ? 'Edit task' : 'New task', 'Close without saving'),
       h('div', { class: 'mid' }, field('task-name', 'Task name', d.t, 80, 'What’s next?', t => put({ t }), saveTask),
         h('div', { class: 'form' },
           choice('When', Object.entries(L), d.s, s => put({ s, r: d.r && s === 'today' })),
-          choice('Minutes', mins.map(m => [m, String(m)]), d.m, m => put({ m }), 'nums'),
+          choice('Minutes', mins.map(m => [m, String(m)]), mine, m => put({ m, own: true }), 'nums'),
           choice('Repeat', [[false, 'Off'], [true, 'Daily']], d.r, r => put({ r, s: r ? 'today' : d.s })),
           h('div', { class: 'row' }, h('span', null, 'Project'), h('div', null, btn('wide', () => set({ view: 'pick', assign: true }), p.name, { 'aria-label': 'Project: ' + p.name + '. Change' }))))),
       footer('Save task', saveTask, !R.clean(d.t), d.id && (() => remove(d.id)), true)];
   };
 
-  const settingsPage = () => [pageTop('Goaly 2.2'),
+  // Tasks added while another time was set carry that number. If nobody chose it, they follow along too.
+  const setMinutes = dm => {
+    const was = minutes();
+    S.commit([{ id: 'settings', op: 'put', b: { k: 's', dm, v: R.ALWAYS } },
+      ...items('t').filter(t => !t.own && t.m === was && t.m !== R.DEFAULT).map(t => ({ id: t.id, op: 'merge', b: { m: R.DEFAULT } }))]);
+  };
+  const settingsPage = () => [pageTop('Goaly 2.3'),
     h('div', { class: 'mid set' }, h('h1', { class: 'big' }, 'Settings'),
       h('div', { class: 'form' },
-        choice('New tasks', MINUTES.map(m => [m, String(m)]), minutes(), dm => S.commit([{ id: 'settings', op: 'put', b: { k: 's', dm, v: R.ALWAYS } }]), 'nums'),
+        choice('Focus time', MINUTES.map(m => [m, String(m)]), minutes(), setMinutes, 'nums'),
         h('div', { class: 'row' }, h('span', null, 'Backup'), h('div', null, btn('on', exportAll, 'Export'), btn('on', () => file.click(), 'Import')))),
-      h('p', { class: 'small', role: 'status' }, ui.said || trouble() || 'New tasks start with ' + minutes() + ' minutes. Everything is saved on this device only.'))];
+      h('p', { class: 'small', role: 'status' }, ui.said || trouble() || 'Focus takes ' + minutes() + ' minutes, unless a task has its own time. Everything is saved on this device only.'))];
 
   // ---------- Phone ----------
   const phone = cur => {
@@ -320,11 +327,11 @@
     if (!q) return;
     ui.quick = more && t ? { s: q.s, t: '' } : null;
     if (!t) return render();
-    change([{ id: newId('t'), op: 'put', b: { k: 't', c: Date.now(), p: current().id, s: q.s, t, m: minutes(), ...place({ s: q.s, r: false, d: '' }) } }], 'Task added');
+    change([{ id: newId('t'), op: 'put', b: { k: 't', c: Date.now(), p: current().id, s: q.s, t, m: R.DEFAULT, own: false, ...place({ s: q.s, r: false, d: '' }) } }], 'Task added');
     toLine();
   };
   const hold = { onpointerdown: e => e.preventDefault() }; // keeps the keyboard open
-  const quickDetails = () => { const q = ui.quick; ui.quick = null; openTask({ id: '', t: q.t, p: current().id, s: q.s, m: minutes(), r: false }); };
+  const quickDetails = () => { const q = ui.quick; ui.quick = null; openTask({ id: '', t: q.t, p: current().id, s: q.s, m: R.DEFAULT, own: false, r: false }); };
   const quickLine = (s, label) => ui.quick && ui.quick.s === s
     ? h('div', { class: 'add', key: 'line' }, h('label', { for: 'quick', class: 'hid' }, 'New task in ' + label), h('input', { id: 'quick', maxlength: 80, autocomplete: 'off', enterkeyhint: 'done', placeholder: 'What’s next?', value: ui.quick.t,
         oninput: e => { ui.quick = { s, t: e.target.value }; }, onkeydown: e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); if (!e.repeat) addQuick(true); } }, onblur: e => { if (!drawing && document.activeElement !== e.target) addQuick(false); } })) // not when the window itself loses focus or the phone is turned
