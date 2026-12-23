@@ -9,6 +9,14 @@
   const ui = { view: 'list', tab: 'today', cur: mem.get('project') || '', drag: null, toast: null, draft: null, assign: false, pd: null, ask: '', file: null, focus: null, flash: false, last: '', onto: '', quick: null, slide: null, came: '', solo: L[mem.get('solo')] ? mem.get('solo') : '', said: '' };
   let today = R.dayKey(Date.now()), toastTimer, flashTimer, press = null, moved = false, held = '';
 
+  // Sound, vibration and motion: on unless switched off on this device.
+  const isOn = k => mem.get(k) !== false;
+  const feel = kind => window.Feel.play(kind, isOn('sound'), isOn('buzz'));
+  const later = () => setTimeout(() => { fresh = party = ''; }, 900); // each movement plays once
+  const calm = () => document.documentElement.classList.toggle('calm', !isOn('motion'));
+  let fresh = '', party = ''; // the task that was just added, the project that was just finished
+  calm();
+
   const set = o => { Object.assign(ui, o); render(); };
   const newId = k => k + '_' + (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2, 12));
   // Sorted once after each change, not on every frame of a swipe.
@@ -33,6 +41,7 @@
     const back = { ops: R.invert(base || S.docs, ops), cur: ui.cur };
     clearTimeout(toastTimer);
     Object.assign(ui, { toast: { text, back }, drag: null, draft: null, view: 'list' }, more);
+    if (fresh) later();
     S.commit(ops);
     if (S.problem === 'full') return set({ toast: null }); // it wasn't saved, so say that instead
     toastTimer = setTimeout(() => set({ toast: null }), 5000);
@@ -41,11 +50,16 @@
     const b = ui.toast && ui.toast.back;
     if (!b) return;
     clearTimeout(toastTimer);
-    ui.toast = null; goTo(b.cur);
+    ui.toast = null; goTo(b.cur); feel('undone');
     S.commit(b.ops);
   };
-  const mark = (t, on) => S.commit([{ id: t.id, op: 'merge', b: { d: on ? today : '', v: R.until(on ? today : '', t.r) } }]);
-  const remove = id => { if (S.docs.has(id)) change([{ id, op: 'del' }], 'Task deleted'); else set({ view: 'list', draft: null }); };
+  const mark = (t, on) => {
+    const all = on && t.s === 'today' && list(t.p, 'today').every(x => x.id === t.id || done(x));
+    if (all) { party = t.p; later(); }
+    feel(all ? 'all' : on ? 'done' : 'undone');
+    S.commit([{ id: t.id, op: 'merge', b: { d: on ? today : '', v: R.until(on ? today : '', t.r) } }]);
+  };
+  const remove = id => { if (S.docs.has(id)) { feel('remove'); change([{ id, op: 'del' }], 'Task deleted'); } else set({ view: 'list', draft: null }); };
   // Moving out of Today ends a daily repeat, and an old "done" day must not hide the task.
   const place = t => { const r = !!t.r && t.s === 'today', d = t.d && t.d >= today ? t.d : ''; return { r, d, v: R.until(d, r) }; };
 
@@ -56,12 +70,14 @@
     const away = p !== cur.id || (!wide() && d.s !== ui.tab) || (wide() && old && old.s !== d.s);
     const where = p !== cur.id ? S.docs.get(p).name : L[d.s];
     const b = { p, s: d.s, t, m: d.m, own: !!d.own, ...place({ s: d.s, r: d.r, d: old ? old.d : '' }) };
+    feel(old ? 'tock' : 'add');
     if (old) change([{ id: d.id, op: 'merge', b }], away ? 'Moved to ' + where : 'Saved');
-    else change([{ id: newId('t'), op: 'put', b: { k: 't', c: Date.now(), ...b } }], away ? 'Added to ' + where : 'Task added');
+    else change([{ id: fresh = newId('t'), op: 'put', b: { k: 't', c: Date.now(), ...b } }], away ? 'Added to ' + where : 'Task added');
   };
   const saveProject = () => {
     const d = ui.pd, name = d && R.clean(d.t);
     if (!name || R.taken(name, projects(), d.id)) return;
+    feel(d.id ? 'tock' : 'add');
     if (d.id && S.docs.has(d.id)) return change([{ id: d.id, op: 'merge', b: { name } }], 'Saved', { view: 'pick', pd: null });
     const id = newId('p');
     change([{ id, op: 'put', b: { k: 'p', name, c: Date.now(), v: R.ALWAYS } }], 'Project added', { view: 'list', tab: 'today', pd: null });
@@ -70,6 +86,7 @@
   const removeProject = id => {
     const p = S.docs.get(id), rest = projects().filter(x => x.id !== id);
     if (!p) return set({ view: 'pick', ask: '' });
+    feel('remove');
     change([{ id, op: 'del' }, ...items('t').filter(t => t.p === id).map(t => ({ id: t.id, op: 'del' }))], p.name + ' deleted', { view: rest.length ? 'pick' : 'list', ask: '' });
   };
 
@@ -90,7 +107,8 @@
   // ---------- Focus ----------
   const saveFocus = f => { ui.focus = f; mem.set('focus', f && { ...f, p: (current() || {}).id, seen: Date.now() }); };
   const focusOn = (id, run = true) => { saveFocus({ id, acc: 0, at: run ? Date.now() : 0 }); set({ view: 'focus', drag: null, flash: false }); };
-  const pause = () => { const f = ui.focus, n = Date.now(); saveFocus({ id: f.id, acc: R.elapsed(f, n), at: f.at ? 0 : n }); render(); };
+  const begin = id => { feel('start'); focusOn(id); };
+  const pause = () => { feel('tock'); const f = ui.focus, n = Date.now(); saveFocus({ id: f.id, acc: R.elapsed(f, n), at: f.at ? 0 : n }); render(); };
   const finish = (t, next) => {
     if (ui.flash) return;
     ui.flash = true; ui.last = t.id;
@@ -107,7 +125,7 @@
     const acts = [];
     if (now && !ui.flash) {
       acts.push(['plain', F.at ? 'Pause' : ms ? 'Resume' : 'Start', pause]);
-      if (next) acts.push(['quiet', 'Skip', () => focusOn(next.id)]);
+      if (next) acts.push(['quiet', 'Skip', () => { feel('tock'); focusOn(next.id); }]);
     }
     const last = ui.last && S.docs.get(ui.last);
     if (last && done(last) && !ui.flash) acts.push(['quiet', 'Undo', () => { mark(last, false); const id = ui.last; ui.last = ''; focusOn(id, false); }]);
@@ -168,7 +186,7 @@
   const fitter = (fs, gap, room) => t => measure(t, fs, gap) <= room;
   const even = (text, fs, gap, room, max) => { const n = R.wrap(text, fitter(fs, gap, room), 99).length; let W = room; if (n > 1 && n <= max) while (W > room * .5 && R.wrap(text, fitter(fs, gap, W - 10), 99).length === n) W -= 10; return R.wrap(text, fitter(fs, gap, W), max); };
   const name = (lines, share, fs, lh, left) => h('span', { class: 'name', 'aria-hidden': 'true', style: `font-size:${fs}px;line-height:${lh}px;margin-left:${left}px` },
-    R.paint(lines, share).map(l => h('span', null, l.map(c => h('span', { class: c.c, style: 'transition-delay:' + c.d + 'ms' }, c.t)))));
+    R.paint(lines, share).map(l => h('span', null, l.map(c => h('span', { class: c.c, style: `transition-delay:${c.d}ms;animation-delay:${c.d}ms` }, c.t)))));
 
   // ---------- Small parts ----------
   const icon = (d, s = 18, w = 1.8) => h('svg', { width: s, height: s, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': w, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' }, h('path', { d }));
@@ -212,14 +230,18 @@
   };
   // Only an open task can be pulled right.
   const swipe = (id, dx, right) => follow(dx,
-    x => set({ drag: { id, dx: Math.max(OPEN - 24, Math.min(right ? 150 : 0, x)), on: true } }),
+    x => {
+      const to = Math.max(OPEN - 24, Math.min(right ? 150 : 0, x)), was = ui.drag && ui.drag.id === id ? ui.drag.dx : 0;
+      if (to >= GO !== was >= GO || to < -60 !== was < -60) feel('tick'); // letting go now does something else
+      set({ drag: { id, dx: to, on: true } });
+    },
     released => { const at = ui.drag ? ui.drag.dx : 0; if (right && released && at >= GO) right(); else set({ drag: at < -60 ? { id, dx: OPEN } : null }); });
   // Swipe the project name: left for the next project, right for the one before. It goes round. A tap still opens the list.
   let cameTimer;
   const step = by => {
     const all = projects(), i = all.findIndex(p => p.id === current().id);
     if (all.length < 2) return set({ slide: null });
-    goTo(all[(i + by + all.length) % all.length].id);
+    goTo(all[(i + by + all.length) % all.length].id); feel('tock');
     clearTimeout(cameTimer);
     set({ slide: null, drag: null, came: by > 0 ? ' next' : ' prev' });
     cameTimer = setTimeout(() => { ui.came = ''; }, 300);
@@ -227,7 +249,7 @@
   const turn = () => follow(0,
     x => set({ slide: projects().length > 1 ? x : x / 5 }), // with one project it only gives a little
     released => { const by = ui.slide || 0; if (released && Math.abs(by) > 60) step(by < 0 ? 1 : -1); else set({ slide: null }); });
-  const titleProps = (cur, tall) => ({ class: 'title' + ui.came, key: 'title' + cur.id, style: `transform:translateX(${Math.round((ui.slide || 0) * .6)}px);opacity:${1 - Math.min(.7, Math.abs(ui.slide || 0) / 200)};transition:${ui.slide === null ? 'transform var(--ease),opacity .2s' : 'none'}` + (tall ? `;min-height:${tall}px` : '') });
+  const titleProps = (cur, tall) => ({ class: 'title' + ui.came + (party === cur.id ? ' party' : ''), key: 'title' + cur.id, style: `transform:translateX(${Math.round((ui.slide || 0) * .6)}px);opacity:${1 - Math.min(.7, Math.abs(ui.slide || 0) / 200)};transition:${ui.slide === null ? 'transform var(--ease),opacity .2s' : 'none'}` + (tall ? `;min-height:${tall}px` : '') });
   const keys = id => e => { if (e.key === 'ArrowLeft') set({ drag: { id, dx: OPEN } }); };
   const actions = (g, dx, label, edit, del) => h('span', { class: 'acts', style: `visibility:${dx < 0 ? 'visible' : 'hidden'};transform:translateX(${Math.max(0, dx - OPEN)}px);transition:${g && g.on ? 'none' : EASE}` }, btn('', edit, 'Edit', { 'aria-label': 'Edit ' + label }), btn('del', del, 'Delete', { 'aria-label': 'Delete ' + label }));
 
@@ -266,10 +288,13 @@
     S.commit([{ id: 'settings', op: 'put', b: { k: 's', dm, v: R.ALWAYS } },
       ...items('t').filter(t => !t.own && t.m === was && t.m !== R.DEFAULT).map(t => ({ id: t.id, op: 'merge', b: { m: R.DEFAULT } }))]);
   };
-  const settingsPage = () => [pageTop('Goaly 2.3'),
+  // Switching one on lets you hear or feel it at once.
+  const flip = (label, k, sample) => choice(label, [[false, 'Off'], [true, 'On']], isOn(k), v => { mem.set(k, v ? null : false); calm(); if (v) feel(sample); render(); });
+  const settingsPage = () => [pageTop('Goaly 2.4'),
     h('div', { class: 'mid set' }, h('h1', { class: 'big' }, 'Settings'),
       h('div', { class: 'form' },
         choice('Focus time', MINUTES.map(m => [m, String(m)]), minutes(), setMinutes, 'nums'),
+        flip('Sounds', 'sound', 'done'), window.Feel.canBuzz() && flip('Vibration', 'buzz', 'done'), flip('Motion', 'motion', 'tick'),
         h('div', { class: 'row' }, h('span', null, 'Backup'), h('div', null, btn('on', exportAll, 'Export'), btn('on', () => file.click(), 'Import')))),
       h('p', { class: 'small', role: 'status' }, ui.said || trouble() || 'Focus takes ' + minutes() + ' minutes, unless a task has its own time. Everything is saved on this device only.'))];
 
@@ -301,15 +326,15 @@
         const d = done(t), g = ui.drag && ui.drag.id === t.id ? ui.drag : null, dx = g ? g.dx : 0, c = R.chars(t.t), letters = c.filter(x => x !== ' ').length, gold = dx > 0 ? Math.round(Math.min(1, dx / GO) * letters) : 0;
         let i = 0, cut = 0;
         while (cut < c.length && (i < gold || c[cut] === ' ') && gold) { if (c[cut] !== ' ') i++; cut++; }
-        return h('li', { key: t.id }, h('span', { class: 'hint', 'aria-hidden': 'true', style: dx > 40 ? null : 'visibility:hidden' }, 'Focus'),
-          h('button', { type: 'button', class: 'task', 'aria-pressed': String(d), onclick: () => moved ? null : ui.drag ? set({ drag: null }) : mark(t, !d), onkeydown: keys(t.id), ...swipe(t.id, dx, d ? null : () => focusOn(t.id)), style: `transform:translateX(${Math.max(0, dx)}px);transition:${g && g.on ? 'none' : EASE}` },
-            h('span', { class: 't', style: (dx < 0 ? 'max-width:210px;white-space:nowrap;' : '') + (d ? 'text-decoration-line:line-through;color:var(--done)' : '') }, h('span', { class: gold ? 'gold' : null }, c.slice(0, gold ? cut : c.length).join('')), gold ? h('span', null, c.slice(cut).join('')) : ''),
+        return h('li', { key: t.id, class: fresh === t.id ? 'fresh' : null }, h('span', { class: 'hint', 'aria-hidden': 'true', style: dx > 40 ? null : 'visibility:hidden' }, 'Focus'),
+          h('button', { type: 'button', class: 'task' + (d ? ' did' : ''), 'aria-pressed': String(d), onclick: () => moved ? null : ui.drag ? set({ drag: null }) : mark(t, !d), onkeydown: keys(t.id), ...swipe(t.id, dx, d ? null : () => begin(t.id)), style: `transform:translateX(${Math.max(0, dx)}px);transition:${g && g.on ? 'none' : EASE}` },
+            h('span', { class: 't', style: dx < 0 ? 'max-width:210px;white-space:nowrap' : null }, h('span', { class: gold ? 'gold' : 'ink' }, c.slice(0, gold ? cut : c.length).join('')), gold ? h('span', null, c.slice(cut).join('')) : ''),
             t.r && dx >= 0 && h('span', { class: 'tag' }, 'Daily')),
           actions(g, dx, t.t, () => editTask(t), () => remove(t.id)));
       }), !T.length && !ui.quick && h('li', { class: 'empty' }, 'Nothing here yet.'), ui.quick && h('li', { key: 'quick' }, quickLine(ui.tab, L[ui.tab]))),
       note(),
       ui.quick ? h('div', { class: 'bar', key: 'quickbar' }, btn('quiet', quickDetails, 'More options', hold), h('button', { type: 'button', class: 'ring', 'aria-label': 'Add task', onclick: () => addQuick(true), ...hold }, icon('M5 12.5l4.5 4.5L19 7.5', 20, 2)))
-        : h('nav', { class: 'bar', key: 'nav', 'aria-label': 'Main' }, h('div', { class: 'tabs' }, Object.entries(L).map(([id, t]) => btn(ui.tab === id ? 'plain' : 'quiet', () => set({ tab: id, drag: null }), t, { 'aria-pressed': String(ui.tab === id) }))), h('div', { class: 'ends' }, ring('New task', () => openQuick(ui.tab)), avatar()))];
+        : h('nav', { class: 'bar', key: 'nav', 'aria-label': 'Main' }, h('div', { class: 'tabs' }, Object.entries(L).map(([id, t]) => btn(ui.tab === id ? 'plain' : 'quiet', () => { feel('tick'); set({ tab: id, drag: null }); }, t, { 'aria-pressed': String(ui.tab === id) }))), h('div', { class: 'ends' }, ring('New task', () => openQuick(ui.tab)), avatar()))];
   };
   const avatar = () => btn('ava', () => set({ view: 'set', drag: null, said: '' }), h('span', null, 'S'), { 'aria-label': 'Settings' });
   const openPicker = () => set({ view: 'pick', assign: false, drag: null });
@@ -327,7 +352,8 @@
     if (!q) return;
     ui.quick = more && t ? { s: q.s, t: '' } : null;
     if (!t) return render();
-    change([{ id: newId('t'), op: 'put', b: { k: 't', c: Date.now(), p: current().id, s: q.s, t, m: R.DEFAULT, own: false, ...place({ s: q.s, r: false, d: '' }) } }], 'Task added');
+    feel('add');
+    change([{ id: fresh = newId('t'), op: 'put', b: { k: 't', c: Date.now(), p: current().id, s: q.s, t, m: R.DEFAULT, own: false, ...place({ s: q.s, r: false, d: '' }) } }], 'Task added');
     toLine();
   };
   const hold = { onpointerdown: e => e.preventDefault() }; // keeps the keyboard open
@@ -341,7 +367,7 @@
   const showOnly = s => { mem.set('solo', s || null); set({ solo: s, quick: null }); };
   const dropOn = s => ({
     ondragover: e => { if (!held) return; e.preventDefault(); if (ui.onto !== s) set({ onto: s }); },
-    ondrop: e => { e.preventDefault(); const t = S.docs.get(held), id = held; held = ''; ui.onto = ''; if (t && t.s !== s) change([{ id, op: 'merge', b: { s, ...place({ ...t, s }) } }], 'Moved to ' + L[s]); else render(); }
+    ondrop: e => { e.preventDefault(); const t = S.docs.get(held), id = held; held = ''; ui.onto = ''; if (t && t.s !== s) feel('tock'); if (t && t.s !== s) change([{ id, op: 'merge', b: { s, ...place({ ...t, s }) } }], 'Moved to ' + L[s]); else render(); }
   });
   const listTitle = (s, label, l) => [h('span', null, label), l.length > 0 && h('span', { class: 'n' }, s === 'today' ? l.filter(done).length + ' of ' + l.length : String(l.length))];
 
@@ -370,9 +396,9 @@
         return h('section', { key: s, class: s + (ui.solo === s ? ' on' : '') + (ui.onto === s ? ' onto' : ''), ...dropOn(s) },
           h('h2', { class: 'head' }, h('button', { type: 'button', 'aria-expanded': String(ui.solo === s), title: ui.solo === s ? 'Show all lists' : 'Open ' + label, onclick: () => showOnly(ui.solo === s ? '' : s) }, listTitle(s, label, l), ui.solo === s && h('span', { class: 'back' }, 'All lists'))),
           h('ul', null, l.map(t => { const d = done(t);
-            return h('li', { key: t.id, draggable: 'true', ondragstart: e => { held = t.id; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', t.t); }, ondragend: () => { held = ''; set({ onto: '' }); } },
-              h('button', { type: 'button', class: 'task' + (d ? ' did' : ''), 'aria-pressed': String(d), onclick: () => mark(t, !d) }, h('span', { class: 't' }, t.t), t.r && h('span', { class: 'tag' }, 'Daily')),
-              h('div', { class: 'acts' }, !d && tool('gold', PLAY, 'Focus on ' + t.t, () => { ui.tab = s; focusOn(t.id); }), tool('', PEN, 'Edit ' + t.t, () => { editTask(t); }), tool('del', BIN, 'Delete ' + t.t, () => { remove(t.id); }))); })),
+            return h('li', { key: t.id, class: fresh === t.id ? 'fresh' : null, draggable: 'true', ondragstart: e => { held = t.id; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', t.t); }, ondragend: () => { held = ''; set({ onto: '' }); } },
+              h('button', { type: 'button', class: 'task' + (d ? ' did' : ''), 'aria-pressed': String(d), onclick: () => mark(t, !d) }, h('span', { class: 't' }, h('span', { class: 'ink' }, t.t)), t.r && h('span', { class: 'tag' }, 'Daily')),
+              h('div', { class: 'acts' }, !d && tool('gold', PLAY, 'Focus on ' + t.t, () => { ui.tab = s; begin(t.id); }), tool('', PEN, 'Edit ' + t.t, () => { editTask(t); }), tool('del', BIN, 'Delete ' + t.t, () => { remove(t.id); }))); })),
           quickLine(s, label)); })),
       h('div', { class: 'bar' }, note())];
   };
@@ -424,7 +450,17 @@
     render();
     return true;
   };
+  // Rings once when the focus time runs out while Goaly is open.
+  let counting = '';
+  const timeUp = () => {
+    const f = ui.focus, t = ui.view === 'focus' && f && f.at && !ui.flash && S.docs.get(f.id);
+    if (!t) { counting = ''; return; }
+    const over = R.elapsed(f, Date.now()) >= timeOf(t) * 60000;
+    if (over && counting === f.id) feel('up');
+    counting = over ? '' : f.id;
+  };
   setInterval(() => {
+    timeUp();
     if (!newDay() && ui.view === 'focus' && ui.focus && ui.focus.at && !ui.flash) render();
   }, 1000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden && !newDay()) render(); });
@@ -432,7 +468,7 @@
     if (!wide() || !S.ready || ui.view !== 'list' || ui.quick || e.ctrlKey || e.metaKey || e.altKey || e.repeat || !projects().length || /^(INPUT|TEXTAREA)$/.test(e.target.tagName)) return;
     const k = e.key.toLowerCase(), s = ui.solo || 'today', t = list(current().id, s).find(x => !done(x));
     if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') return step(e.key === 'ArrowRight' ? 1 : -1);
-    if (k === 'n') { e.preventDefault(); openQuick(s); } else if (k === 'p') { e.preventDefault(); openPicker(); } else if (k === 'f' && t) { ui.tab = s; focusOn(t.id); }
+    if (k === 'n') { e.preventDefault(); openQuick(s); } else if (k === 'p') { e.preventDefault(); openPicker(); } else if (k === 'f' && t) { ui.tab = s; begin(t.id); }
   });
   addEventListener('keydown', e => { if (e.key === 'Escape') { if (ui.quick) set({ quick: null }); else if (ui.solo && wide() && ui.view === 'list') showOnly(''); else if (ui.drag) set({ drag: null }); else if (ui.view !== 'list' && projects().length) close(); } });
   // After a mouse click no button keeps the keyboard outline, so the next key doesn't draw a box around it.

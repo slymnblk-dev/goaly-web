@@ -9,7 +9,7 @@ app=sub(app,'Everything is saved in your Claude account.','Everything is saved o
 app=sub(app,'Goaly can’t open your tasks here. Sign in to Claude and open it again.','This browser blocks saving. Turn off private mode and open Goaly again.')
 app=sub(app,"'Export isn’t available here. Open Goaly in a browser.'","'Export isn’t available here.'")
 (O/'app.js').write_text(app)
-for f in('rules.js','view.js'):shutil.copy(A/f,O/f)
+for f in('rules.js','view.js','feel.js'):shutil.copy(A/f,O/f)
 for f in('store.js','pwa.js'):shutil.copy(S/f,O/f)
 F=S/'fonts'
 for k in('latin','latin-ext'):shutil.copy(F/f'geist-{k}-wght-normal.woff2',O/f'geist-{k}.woff2')

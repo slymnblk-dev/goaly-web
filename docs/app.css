@@ -47,6 +47,17 @@ header .x{width:44px;height:44px;margin-right:-12px;display:flex;align-items:cen
 .title.next button{animation:next .25s cubic-bezier(.2,.8,.2,1)}.title.prev button{animation:prev .25s cubic-bezier(.2,.8,.2,1)}
 @keyframes next{from{transform:translateX(70px);opacity:0}}@keyframes prev{from{transform:translateX(-70px);opacity:0}}
 
+/* Small movements */
+.ink{background:linear-gradient(currentColor,currentColor) 0 56%/0 max(1px,.07em) no-repeat;transition:background-size .15s}
+.did .ink{background-size:100% max(1px,.07em);transition:background-size .35s cubic-bezier(.4,0,.2,1)}
+.ph .did .t{color:var(--done)}.task .t{transition:color .25s,opacity .1s}.task:active .t{opacity:.6}
+.ring svg,.ava span,.x svg,.dk .acts svg{transition:transform .15s}.ring:active svg,.ava:active span,.x:active svg,.dk .acts button:active svg{transform:scale(.82)}
+.tabs button,.does button,.row button{transition:color .15s,opacity .1s}.tabs button:active,.does button:active,.row button:active,.title button:active{opacity:.6}
+.title button{transition:opacity .1s}
+.fresh{animation:drop .3s cubic-bezier(.2,.8,.2,1)}@keyframes drop{from{opacity:0;transform:translateY(-8px)}}
+.party .name span span{position:relative;animation:hop .5s cubic-bezier(.3,0,.3,1)}@keyframes hop{40%{top:-.09em}}
+.ph .list,.sheet,.ph .center,.dk .focus{animation:come .2s}
+
 /* Phone. Tall screens get air at the top and bottom; small ones and an open keyboard give it to the tasks */
 .ph{height:100vh;height:100dvh;max-width:520px;margin:0 auto;position:relative;overflow:hidden;display:flex;flex-direction:column;--top:clamp(10px,calc(10px + (100dvh - 640px)*.43),92px);--low:clamp(14px,calc(14px + (100dvh - 640px)*.22),56px);padding:var(--top) 24px var(--low)}
 .ph .ava span{width:34px;height:34px}
@@ -65,7 +76,7 @@ header .x{width:44px;height:44px;margin-right:-12px;display:flex;align-items:cen
 .ph .list.pick{margin-top:32px}
 .ph li{position:relative;overflow:hidden}
 .ph .task{position:relative;width:100%;min-height:58px;padding:8px 24px;background:var(--bg);display:flex;align-items:center;justify-content:space-between;gap:16px;font-size:22px;line-height:28px;font-weight:500;letter-spacing:-.02em;touch-action:pan-y;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
-.ph .task .t{display:block;min-width:0;padding:1px 0;overflow:hidden;overflow-wrap:anywhere;text-overflow:ellipsis;text-decoration-color:var(--done)}
+.ph .task .t{display:block;min-width:0;padding:1px 0;overflow:hidden;overflow-wrap:anywhere;text-overflow:ellipsis}
 .ph .tag{flex:none;font-size:14px;letter-spacing:0;color:var(--quiet)}
 .ph .hint{position:absolute;left:24px;top:0;bottom:0;display:flex;align-items:center;font-size:14px;font-weight:500;color:var(--gold)}
 .ph .proj{width:100%;min-height:64px;padding:14px 24px;display:flex;align-items:baseline;justify-content:space-between;gap:20px;touch-action:pan-y;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
@@ -113,10 +124,9 @@ header .x{width:44px;height:44px;margin-right:-12px;display:flex;align-items:cen
 .dk .task{width:100%;min-height:48px;padding:10px 0;display:flex;align-items:center;justify-content:space-between;gap:16px;font-size:17px;line-height:24px;font-weight:500;letter-spacing:-.012em;color:var(--later)}
 .dk .today .task{font-size:22px;line-height:28px;letter-spacing:-.02em;color:var(--ink)}
 .dk .task:hover{color:var(--ink)}
-.dk .task.did,.dk .today .task.did{color:var(--done);text-decoration:line-through}
+.dk .task.did,.dk .today .task.did{color:var(--done)}
 .dk .t{min-width:0;overflow-wrap:anywhere}
 .dk .tag{flex:none;font-size:14px;letter-spacing:0;color:var(--quiet);font-variant-numeric:tabular-nums}
-.dk .task .tag{display:inline-block;text-decoration:none}
 .dk .acts{position:absolute;right:-8px;top:6px;padding-left:12px;display:flex;background:var(--bg);opacity:0;transition:opacity .12s}
 .dk .acts button{width:36px;height:36px;display:flex;align-items:center;justify-content:center;color:var(--quiet);transition:color .12s}
 .dk .acts .gold{color:var(--gold)}.dk .acts button:hover{color:var(--ink)}.dk .acts .gold:hover{color:var(--gold)}.dk .acts .del:hover{color:var(--del)}
@@ -178,4 +188,6 @@ header,.bar,.dk .focus .does{transition:opacity .4s}
 .sheet header{margin-top:0}
 @media(max-width:999px){.dk{padding-left:40px;padding-right:40px}.dk .top{right:40px}.dk section{margin-right:32px}.dk section.today{flex-grow:1.3}.dk .today .task,.dk .today .add input{font-size:19px;line-height:26px}.sheet{padding-left:max(40px,calc((100% - 560px)/2));padding-right:max(40px,calc((100% - 560px)/2))}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+.calm *{transition:none!important;animation:none!important}
 @media(prefers-reduced-motion:reduce) and (hover:hover){.dk .cols section:not(:hover) button.add:not(:focus-visible){animation:leave .01s 3s forwards!important}}
+@media(hover:hover){.calm .dk .cols section:not(:hover) button.add:not(:focus-visible){animation:leave .01s 3s forwards!important}}
