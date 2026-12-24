@@ -290,7 +290,7 @@
   };
   // Switching one on lets you hear or feel it at once.
   const flip = (label, k, sample) => choice(label, [[false, 'Off'], [true, 'On']], isOn(k), v => { mem.set(k, v ? null : false); calm(); if (v) feel(sample); render(); });
-  const settingsPage = () => [pageTop('Goaly 2.4.1'),
+  const settingsPage = () => [pageTop('Goaly 2.4.2'),
     h('div', { class: 'mid set' }, h('h1', { class: 'big' }, 'Settings'),
       h('div', { class: 'form' },
         choice('Focus time', MINUTES.map(m => [m, String(m)]), minutes(), setMinutes, 'nums'),

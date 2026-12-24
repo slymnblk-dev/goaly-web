@@ -114,7 +114,7 @@ header .x{width:44px;height:44px;margin-right:-12px;display:flex;align-items:cen
 .dk .name{letter-spacing:-.04em}
 .dk .title{display:flex;align-items:flex-end}
 .dk .cols{margin-top:72px;display:flex;--open:.5s cubic-bezier(.3,.8,.2,1)}
-.dk section{flex:1 1 0;min-width:0;min-height:45vh;margin-right:64px;padding-bottom:40px}.dk section.today{flex-grow:1.5;margin-right:0}
+.dk section{flex:1 1 0;min-width:0;min-height:45vh;margin-right:64px;padding-bottom:40px}.dk section.today{flex-grow:1.5}.dk section.backlog{margin-right:0}
 .dk .head button{display:flex;gap:10px;padding:6px 0;margin:-6px 0;transition:color .15s}.dk .head button:hover{color:var(--ink)}
 .dk .head{white-space:nowrap;margin-bottom:12px;font-size:14px;line-height:20px;font-weight:500;color:var(--quiet);transition:color .15s}
 .dk .head .n{font-weight:400;color:var(--quiet);font-variant-numeric:tabular-nums}

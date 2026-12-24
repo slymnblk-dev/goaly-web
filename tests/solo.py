@@ -7,7 +7,8 @@ with sync_playwright() as pw:
     seen=lambda:[s for s in('backlog','week','today') if d.locator('.'+s+' .head').is_visible()]
     on=lambda:d.locator('section.on .head span').first.inner_text() if d.locator('section.on').count() else ''
     allof=['backlog','week','today'];N=d.locator('.name').bounding_box();before=[X('.'+s) for s in allof];assert seen()==allof and on()==''
-    d.click('.today .head button');w(170);m=X('.today .task');assert 121<m<before[2],m;shot(d,'solo')       # it moves, it doesn't jump
+    d.click('.backlog .head button');w(170);m=X('.backlog .task');assert 121<m<before[0],m;w(600);assert X('.backlog .task')==120;d.keyboard.press('Escape');w(700)  # it moves, it doesn't jump
+    d.click('.today .head button');w(700);shot(d,'solo')
     assert seen()==['today'] and X('.today .task')==120 and d.locator('.name').bounding_box()==N              # the project name never moves
     assert d.locator('.today .head').inner_text().split()==['Today','1','of','4','All','lists'];assert d.evaluate("()=>getComputedStyle(document.querySelector('.today .t')).fontSize")=='26px'
     d.keyboard.press('Tab');assert d.evaluate("()=>!!document.activeElement.closest('.today')||!document.activeElement.closest('section')")  # hidden lists can't be reached

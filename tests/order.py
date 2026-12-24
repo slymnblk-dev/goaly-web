@@ -1,6 +1,6 @@
 from app_test import *
-# Lists go Backlog, Week, Today everywhere, and Goaly opens on Today.
-O=['Backlog','Week','Today']
+# Lists go Today, Week, Backlog everywhere, and Goaly opens on Today.
+O=['Today','Week','Backlog']
 with sync_playwright() as pw:
     b=pw.chromium.launch();p=ctx(b,384,832,seed,True);on=lambda:p.locator('nav .tabs [aria-pressed=true]').inner_text()
     assert p.locator('nav .tabs button').all_inner_texts()==O and on()=='Today' and p.locator('.task').count()==4;shot(p,'Order')
@@ -10,7 +10,7 @@ with sync_playwright() as pw:
     p.click('text=More options');p.wait_for_timeout(200);assert p.locator('.row:has-text("When") button').all_inner_texts()==O;assert not p.errs,p.errs
     for w,H in((1440,900),(1000,700),(720,650)):
         d=ctx(b,w,H,seed);r=d.evaluate("()=>[...document.querySelectorAll('section')].map(s=>[s.querySelector('.head span').textContent,s.getBoundingClientRect().x,s.getBoundingClientRect().width])")
-        assert [x[0] for x in r]==O and r[0][1]<r[1][1]<r[2][1] and r[2][2]>r[0][2]*1.2 and d.evaluate('()=>document.documentElement.scrollWidth')<=w,r    # Today is the widest
+        assert [x[0] for x in r]==O and r[0][1]<r[1][1]<r[2][1] and r[0][2]>r[2][2]*1.2 and d.evaluate('()=>document.documentElement.scrollWidth')<=w,r    # Today is the widest
         d.hover('.today .task');shot(d,f'Order{w}');d.keyboard.press('n');assert d.locator('.today #quick').count()==1;d.keyboard.press('Escape')
         d.click('.today .head button');assert not d.errs,d.errs
     print('order ok');b.close()

@@ -1,6 +1,6 @@
 // Goaly's rules as plain functions, with no page code, so they can be tested alone.
 {
-  const LISTS = { backlog: 'Backlog', week: 'Week', today: 'Today' };
+  const LISTS = { today: 'Today', week: 'Week', backlog: 'Backlog' };
   const ALWAYS = '9'; // sorts after every date, so open items always match the query
 
   const seg = typeof Intl !== 'undefined' && Intl.Segmenter ? new Intl.Segmenter(undefined, { granularity: 'grapheme' }) : null;
