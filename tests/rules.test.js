@@ -18,4 +18,5 @@ const all=new Map([['p_1',{k:'p',name:'A',c:1,v:'9'}],['t_1',{k:'t',p:'p_1',s:'t
 const b=R.readBackup(R.writeBackup(all,0));a.deepEqual([...b],[...all].slice(0,2));
 for(const x of ['','{','{}','[]','null','{"app":"goaly","projects":[],"tasks":[]}','{"app":"goaly","projects":[{"id":"p_1","name":"A"}],"tasks":[{"id":"t_1","p":"p_9","s":"today","t":"x"}]}','{"app":"goaly","projects":[{"id":"../x","name":"A"}],"tasks":[]}','{"app":"goaly","projects":[null],"tasks":[]}'])a.equal(R.readBackup(x),null);
 {const w=R.writeBackup(new Map([['p_1',{k:'p',name:'A',c:1}],['t_1',{k:'t',p:'p_1',s:'today',t:'x',m:25,own:true,r:false,d:'',c:1}],['t_2',{k:'t',p:'p_1',s:'today',t:'y',m:25,r:false,d:'',c:2}]]),0),b=R.readBackup(w);if(R.minutes(b.get('t_1'),45)!==25||R.minutes(b.get('t_2'),45)!==45||R.minutes({m:60},45)!==60)throw new Error('minutes');}
+a.equal(R.between(undefined,undefined,9),9);a.equal(R.between(1,3,9),2);a(R.between(undefined,5,9)<5);a.equal(R.between(5,5,9),null);{const n=R.between(5,undefined,9e5);a(n>5&&n<=9e5)}
 console.log('rules ok');

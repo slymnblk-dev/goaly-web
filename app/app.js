@@ -6,8 +6,8 @@
   const mem = { get: k => { try { return JSON.parse(localStorage.getItem('goaly.' + k)); } catch (e) { return null; } }, set: (k, v) => { try { v == null ? localStorage.removeItem('goaly.' + k) : localStorage.setItem('goaly.' + k, JSON.stringify(v)); } catch (e) {} } };
 
   // What this screen is showing. Projects and tasks live in the Store.
-  const ui = { view: 'list', tab: 'today', cur: mem.get('project') || '', drag: null, toast: null, draft: null, assign: false, pd: null, ask: '', file: null, focus: null, flash: false, last: '', onto: '', quick: null, slide: null, came: '', solo: L[mem.get('solo')] ? mem.get('solo') : '', said: '' };
-  let today = R.dayKey(Date.now()), toastTimer, flashTimer, press = null, moved = false, held = '';
+  const ui = { view: 'list', tab: 'today', cur: mem.get('project') || '', drag: null, toast: null, draft: null, assign: false, pd: null, ask: '', file: null, focus: null, flash: false, last: '', quick: null, slide: null, came: '', lift: null, solo: L[mem.get('solo')] ? mem.get('solo') : '', said: '' };
+  let today = R.dayKey(Date.now()), toastTimer, flashTimer, press = null, moved = false;
 
   // Sound, vibration and motion: on unless switched off on this device.
   const isOn = k => mem.get(k) !== false;
@@ -228,6 +228,115 @@
       onpointerup: up, onpointercancel: up
     };
   };
+  // ---------- Hold and drag ----------
+  // Phone: hold a task, then drag it to a new place or onto a list's name at the bottom.
+  // Desktop: drag it to a new place, also in another list.
+  // ui.lift says where it would land: s is the list, i counts the other tasks above it. grab is what was measured at the start.
+  let grab = null, held = null, holdTimer, scrollTimer;
+  const scroller = () => wide() ? document.scrollingElement : root.querySelector('.list');
+  const scrolled = () => scroller().scrollTop - grab.scroll;
+  const lift = (t, li, at) => {
+    const r = li.getBoundingClientRect(), look = getComputedStyle(li.querySelector('.t'));
+    const lists = wide() ? Object.keys(L).map(s => [s, root.querySelector('section.' + s)]).filter(([, el]) => el.clientHeight) : [[ui.tab, root.querySelector('.list')]];
+    grab = {
+      at, last: at, left: r.left, top: r.top, w: r.width, h: r.height, scroll: scroller().scrollTop,
+      font: `font-size:${look.fontSize};line-height:${look.lineHeight};letter-spacing:${look.letterSpacing}`,
+      lists: lists.map(([s, el]) => {
+        const all = list(current().id, s), box = el.getBoundingClientRect();
+        const rows = [...el.querySelectorAll('li')].slice(0, all.length).map(x => x.getBoundingClientRect()).map(q => ({ top: q.top, h: q.height }));
+        return { s, all, rows, from: all.findIndex(x => x.id === t.id), left: box.left, right: box.right, first: rows[0] ? rows[0].top : (el.querySelector('ul') || el).getBoundingClientRect().top };
+      })
+    };
+    press = null; moved = true;
+    feel('tick');
+    set({ drag: null, lift: { id: t.id, t, from: t.s, s: t.s, i: grab.lists.find(l => l.from >= 0).from, dx: 0, dy: 0, tab: '', end: false } });
+    scrollTimer = setInterval(roll, 16);
+  };
+  const aim = e => {
+    const f = ui.lift, dx = e.clientX - grab.at.clientX, dy = e.clientY - grab.at.clientY, y = grab.top + dy + grab.h / 2 + scrolled();
+    grab.last = { clientX: e.clientX, clientY: e.clientY };
+    const name = !wide() && document.elementsFromPoint(e.clientX, e.clientY).find(x => x.dataset && x.dataset.list);
+    const tab = name && name.dataset.list !== f.from ? name.dataset.list : '';
+    const l = wide() && grab.lists.find(q => e.clientX >= q.left - 20 && e.clientX < q.right + 44) || grab.lists.find(q => q.s === f.s);
+    // It takes the place nearest to where it is held.
+    const i = l.rows.filter((q, k) => k !== l.from && y > q.top + (q.h + grab.h) / 2 - (l.from >= 0 && k > l.from ? grab.h : 0)).length;
+    if (tab !== f.tab || l.s !== f.s || (i !== f.i && !tab)) feel('tick');
+    set({ lift: { ...f, dx: wide() ? dx : dx * .35, dy, s: l.s, i, tab } });
+  };
+  // Near the top or bottom edge a long list scrolls along.
+  const roll = () => {
+    if (!ui.lift || ui.lift.end) return;
+    const el = scroller(), box = wide() ? { top: 0, bottom: innerHeight } : el.getBoundingClientRect(), y = grab.last.clientY, edge = 64;
+    const by = y > box.bottom ? 0 : y > box.bottom - edge ? (y - box.bottom + edge) / 8 : y < box.top + edge ? (y - box.top - edge) / 8 : 0;
+    const was = el.scrollTop;
+    if (by) el.scrollTop += Math.max(-10, by);
+    if (el.scrollTop !== was) aim(grab.last);
+  };
+  const letGo = () => { clearInterval(scrollTimer); ui.lift = null; grab = null; setTimeout(() => { moved = false; }, 0); }; // after the click that may follow
+  const settle = ok => {
+    const f = ui.lift;
+    if (!f || f.end) return;
+    if (!ok || !S.docs.has(f.id)) { letGo(); return render(); }
+    // First it glides into the gap, then it is saved.
+    const l = grab.lists.find(q => q.s === f.s), above = l.rows.filter((q, k) => k !== l.from).slice(0, f.i).reduce((n, q) => n + q.h, 0);
+    ui.lift = { ...f, end: true, ...(f.tab ? {} : { dx: wide() ? l.left - grab.left : 0, dy: l.first + above - grab.top - scrolled() }) };
+    render();
+    setTimeout(() => {
+      if (!ui.lift) return;
+      const s = f.tab || f.s, i = f.tab ? Infinity : f.i, same = s === f.from && l.from === f.i;
+      letGo();
+      root.classList.add('swap'); // the real rows take over without a second movement
+      if (same || !S.docs.has(f.id)) render(); else moveTo(f.t, s, i);
+      requestAnimationFrame(() => requestAnimationFrame(() => root.classList.remove('swap')));
+    }, 170);
+  };
+  const moveTo = (t, s, i) => {
+    const others = list(t.p, s).filter(x => x.id !== t.id), at = Math.min(i, others.length), to = s === t.s ? {} : { s, ...place({ ...t, s }) };
+    const c = R.between(others[at - 1] && others[at - 1].c, others[at] && others[at].c, Date.now());
+    const ops = c !== null ? [{ id: t.id, op: 'merge', b: { c, ...to } }]
+      : [...others.slice(0, at), t, ...others.slice(at)].map((x, k) => ({ id: x.id, op: 'merge', b: { c: k + 1, ...(x.id === t.id ? to : {}) } })); // no room left between two: count anew
+    feel('tock');
+    if (s === t.s) S.commit(ops); else change(ops, 'Moved to ' + L[s]);
+  };
+  // How far a task steps aside while another one is being dragged.
+  const aside = (t, s) => {
+    const f = ui.lift, l = f && grab && grab.lists.find(q => q.s === s);
+    if (!l) return '';
+    const k = l.all.findIndex(x => x.id === t.id), gone = l.from >= 0 && k > l.from;
+    if (k < 0 || t.id === f.id) return '';
+    const n = k - (gone ? 1 : 0);
+    return `transform:translateY(${(gone ? -grab.h : 0) + (f.s === s && !f.tab && n >= f.i ? grab.h : 0)}px)`;
+  };
+  const ghost = () => ui.lift && grab && h('div', { key: 'ghost', class: 'ghost' + (ui.lift.end ? ' end' : '') + (ui.lift.tab ? ' small' : '') + (done(ui.lift.t) ? ' did' : ''), 'aria-hidden': 'true', style: `left:${grab.left}px;top:${grab.top}px;width:${grab.w}px;min-height:${grab.h}px;${grab.font};transform:translate(${ui.lift.dx}px,${ui.lift.dy}px)` }, h('span', null, h('span', { class: 'ink' }, ui.lift.t.t)));
+  // Starts it: after holding still for a moment with a finger, right away with a mouse on desktop.
+  const holdable = (t, base) => ({
+    ...base,
+    oncontextmenu: e => { if (!wide()) e.preventDefault(); },
+    onpointerdown: e => {
+      if (base.onpointerdown) base.onpointerdown(e); else { if (e.button) return; press = { id: e.pointerId, x: e.clientX, y: e.clientY }; moved = false; }
+      if (e.button || ui.quick || ui.drag || e.target.closest('.acts')) return;
+      const li = e.currentTarget.closest('li'), at = { clientX: e.clientX, clientY: e.clientY };
+      clearTimeout(holdTimer);
+      if (!wide() || e.pointerType !== 'mouse') holdTimer = setTimeout(() => { if (press && !moved) lift(t, li, at); }, 380);
+      else held = { t, li, at };
+    },
+    onpointermove: e => {
+      if (ui.lift) return;
+      if (press && Math.hypot(e.clientX - press.x, e.clientY - press.y) > 7) clearTimeout(holdTimer);
+      if (base.onpointermove) base.onpointermove(e);
+    },
+    onpointerup: e => { clearTimeout(holdTimer); if (!ui.lift) { if (base.onpointerup) base.onpointerup(e); else press = null; } },
+    onpointercancel: e => { clearTimeout(holdTimer); if (!ui.lift && base.onpointercancel) base.onpointercancel(e); }
+  });
+  addEventListener('pointermove', e => {
+    if (held && !ui.lift && Math.hypot(e.clientX - held.at.clientX, e.clientY - held.at.clientY) > 7) lift(held.t, held.li, held.at); // a fast mouse is already outside the row
+    if (ui.lift && !ui.lift.end) aim(e);
+  });
+  addEventListener('pointerup', () => { clearTimeout(holdTimer); held = null; settle(true); });
+  addEventListener('pointercancel', () => { clearTimeout(holdTimer); held = null; settle(false); });
+  addEventListener('touchmove', e => { if (ui.lift) e.preventDefault(); }, { passive: false }); // the page must not scroll along
+  addEventListener('keydown', e => { if (e.key === 'Escape' && ui.lift) { e.stopImmediatePropagation(); settle(false); } }, true);
+
   // Only an open task can be pulled right.
   const swipe = (id, dx, right) => follow(dx,
     x => {
@@ -290,7 +399,7 @@
   };
   // Switching one on lets you hear or feel it at once.
   const flip = (label, k, sample) => choice(label, [[false, 'Off'], [true, 'On']], isOn(k), v => { mem.set(k, v ? null : false); calm(); if (v) feel(sample); render(); });
-  const settingsPage = () => [pageTop('Goaly 2.4.2'),
+  const settingsPage = () => [pageTop('Goaly 2.5'),
     h('div', { class: 'mid set' }, h('h1', { class: 'big' }, 'Settings'),
       h('div', { class: 'form' },
         choice('Focus time', MINUTES.map(m => [m, String(m)]), minutes(), setMinutes, 'nums'),
@@ -326,15 +435,15 @@
         const d = done(t), g = ui.drag && ui.drag.id === t.id ? ui.drag : null, dx = g ? g.dx : 0, c = R.chars(t.t), letters = c.filter(x => x !== ' ').length, gold = dx > 0 ? Math.round(Math.min(1, dx / GO) * letters) : 0;
         let i = 0, cut = 0;
         while (cut < c.length && (i < gold || c[cut] === ' ') && gold) { if (c[cut] !== ' ') i++; cut++; }
-        return h('li', { key: t.id, class: fresh === t.id ? 'fresh' : null }, h('span', { class: 'hint', 'aria-hidden': 'true', style: dx > 40 ? null : 'visibility:hidden' }, 'Focus'),
-          h('button', { type: 'button', class: 'task' + (d ? ' did' : ''), 'aria-pressed': String(d), onclick: () => moved ? null : ui.drag ? set({ drag: null }) : mark(t, !d), onkeydown: keys(t.id), ...swipe(t.id, dx, d ? null : () => begin(t.id)), style: `transform:translateX(${Math.max(0, dx)}px);transition:${g && g.on ? 'none' : EASE}` },
+        return h('li', { key: t.id, class: (fresh === t.id ? 'fresh' : '') + (ui.lift && ui.lift.id === t.id ? ' gone' : ''), style: aside(t, ui.tab) || null }, h('span', { class: 'hint', 'aria-hidden': 'true', style: dx > 40 ? null : 'visibility:hidden' }, 'Focus'),
+          h('button', { type: 'button', class: 'task' + (d ? ' did' : ''), 'aria-pressed': String(d), onclick: () => moved ? null : ui.drag ? set({ drag: null }) : mark(t, !d), onkeydown: keys(t.id), ...holdable(t, swipe(t.id, dx, d ? null : () => begin(t.id))), style: `transform:translateX(${Math.max(0, dx)}px);transition:${g && g.on ? 'none' : EASE}` },
             h('span', { class: 't', style: dx < 0 ? 'max-width:210px;white-space:nowrap' : null }, h('span', { class: gold ? 'gold' : 'ink' }, c.slice(0, gold ? cut : c.length).join('')), gold ? h('span', null, c.slice(cut).join('')) : ''),
             t.r && dx >= 0 && h('span', { class: 'tag' }, 'Daily')),
           actions(g, dx, t.t, () => editTask(t), () => remove(t.id)));
       }), !T.length && !ui.quick && h('li', { class: 'empty' }, 'Nothing here yet.'), ui.quick && h('li', { key: 'quick' }, quickLine(ui.tab, L[ui.tab]))),
       note(),
       ui.quick ? h('div', { class: 'bar', key: 'quickbar' }, btn('quiet', quickDetails, 'More options', hold), h('button', { type: 'button', class: 'ring', 'aria-label': 'Add task', onclick: () => addQuick(true), ...hold }, icon('M5 12.5l4.5 4.5L19 7.5', 20, 2)))
-        : h('nav', { class: 'bar', key: 'nav', 'aria-label': 'Main' }, h('div', { class: 'tabs' }, Object.entries(L).map(([id, t]) => btn(ui.tab === id ? 'plain' : 'quiet', () => { feel('tick'); set({ tab: id, drag: null }); }, t, { 'aria-pressed': String(ui.tab === id) }))), h('div', { class: 'ends' }, ring('New task', () => openQuick(ui.tab)), avatar()))];
+        : h('nav', { class: 'bar', key: 'nav', 'aria-label': 'Main' }, h('div', { class: 'tabs' }, Object.entries(L).map(([id, t]) => btn(ui.lift ? (ui.lift.tab === id ? 'gold over' : id === ui.lift.from ? 'quiet' : 'plain') : ui.tab === id ? 'plain' : 'quiet', () => { feel('tick'); set({ tab: id, drag: null }); }, t, { 'aria-pressed': String(ui.tab === id), 'data-list': id }))), h('div', { class: 'ends' }, ring('New task', () => openQuick(ui.tab)), avatar()))];
   };
   const avatar = () => btn('ava', () => set({ view: 'set', drag: null, said: '' }), h('span', null, 'S'), { 'aria-label': 'Settings' });
   const openPicker = () => set({ view: 'pick', assign: false, drag: null });
@@ -365,10 +474,6 @@
 
   // One list alone: click its title and it opens up. The choice is kept on this device.
   const showOnly = s => { mem.set('solo', s || null); set({ solo: s, quick: null }); };
-  const dropOn = s => ({
-    ondragover: e => { if (!held) return; e.preventDefault(); if (ui.onto !== s) set({ onto: s }); },
-    ondrop: e => { e.preventDefault(); const t = S.docs.get(held), id = held; held = ''; ui.onto = ''; if (t && t.s !== s) feel('tock'); if (t && t.s !== s) change([{ id, op: 'merge', b: { s, ...place({ ...t, s }) } }], 'Moved to ' + L[s]); else render(); }
-  });
   const listTitle = (s, label, l) => [h('span', null, label), l.length > 0 && h('span', { class: 'n' }, s === 'today' ? l.filter(done).length + ' of ' + l.length : String(l.length))];
 
   const desktop = cur => {
@@ -393,11 +498,11 @@
       h('h1', titleProps(cur, tall), h('button', { type: 'button', draggable: 'false', onclick: () => moved ? null : openPicker(), ...turn(), title: 'Change project', 'aria-label': cur.name + (info ? ', ' + info : '') + '. Change project' },
         name(big ? [cur.name] : R.wrap(cur.name, fitter(M, 4, W), 2), T.length ? n / T.length : 0, big ? F : M, Math.round(big ? .8 * F : 1.04 * M), -Math.round((big ? F : M) * .05)))),
       h('main', { class: 'cols' + (ui.solo ? ' solo' : ''), key: 'cols' }, Object.entries(L).map(([s, label]) => { const l = list(cur.id, s);
-        return h('section', { key: s, class: s + (ui.solo === s ? ' on' : '') + (ui.onto === s ? ' onto' : ''), ...dropOn(s) },
+        return h('section', { key: s, class: s + (ui.solo === s ? ' on' : '') + (ui.lift && ui.lift.s === s && ui.lift.from !== s ? ' onto' : '') },
           h('h2', { class: 'head' }, h('button', { type: 'button', 'aria-expanded': String(ui.solo === s), title: ui.solo === s ? 'Show all lists' : 'Open ' + label, onclick: () => showOnly(ui.solo === s ? '' : s) }, listTitle(s, label, l), ui.solo === s && h('span', { class: 'back' }, 'All lists'))),
           h('ul', null, l.map(t => { const d = done(t);
-            return h('li', { key: t.id, class: fresh === t.id ? 'fresh' : null, draggable: 'true', ondragstart: e => { held = t.id; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', t.t); }, ondragend: () => { held = ''; set({ onto: '' }); } },
-              h('button', { type: 'button', class: 'task' + (d ? ' did' : ''), 'aria-pressed': String(d), onclick: () => mark(t, !d) }, h('span', { class: 't' }, h('span', { class: 'ink' }, t.t)), t.r && h('span', { class: 'tag' }, 'Daily')),
+            return h('li', { key: t.id, class: (fresh === t.id ? 'fresh' : '') + (ui.lift && ui.lift.id === t.id ? ' gone' : ''), style: aside(t, s) || null, ...holdable(t, {}) },
+              h('button', { type: 'button', class: 'task' + (d ? ' did' : ''), 'aria-pressed': String(d), draggable: 'false', onclick: () => moved ? null : mark(t, !d) }, h('span', { class: 't' }, h('span', { class: 'ink' }, t.t)), t.r && h('span', { class: 'tag' }, 'Daily')),
               h('div', { class: 'acts' }, !d && tool('gold', PLAY, 'Focus on ' + t.t, () => { ui.tab = s; begin(t.id); }), tool('', PEN, 'Edit ' + t.t, () => { editTask(t); }), tool('del', BIN, 'Delete ' + t.t, () => { remove(t.id); }))); })),
           quickLine(s, label)); })),
       h('div', { class: 'bar' }, note())];
@@ -421,7 +526,7 @@
     else { if (ui.view === 'ask') ui.view = 'pick'; if (ui.view === 'edit' || ui.view === 'proj') ui.view = 'list'; page = (big ? desktop : phone)(current()); }
     if (S.ready && !all.length && ui.view !== 'set' && ui.view !== 'replace' && ui.toast) page.splice(-1, 0, note());
     drawing = true;
-    window.draw(root, [h('div', { class: cls + (S.ready && ui.view === 'focus' && ui.focus && ui.focus.id && ui.focus.at ? ' run' : '') + (!big && ui.quick ? ' typing' : '') + (big && S.ready && ((ui.view !== 'list' && ui.view !== 'focus') || !all.length) ? ' sheet' : ''), key: cls + (S.ready ? ui.view : 'wait') }, page)]);
+    window.draw(root, [h('div', { class: cls + (S.ready && ui.view === 'focus' && ui.focus && ui.focus.id && ui.focus.at ? ' run' : '') + (!big && ui.quick ? ' typing' : '') + (ui.lift ? ' lifting' : '') + (big && S.ready && ((ui.view !== 'list' && ui.view !== 'focus') || !all.length) ? ' sheet' : ''), key: cls + (S.ready ? ui.view : 'wait') }, page, ghost())]);
     drawing = false;
     keepDraft();
   }

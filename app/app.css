@@ -56,6 +56,18 @@ header .x{width:44px;height:44px;margin-right:-12px;display:flex;align-items:cen
 .party .name span span{position:relative;animation:hop .5s cubic-bezier(.3,0,.3,1)}@keyframes hop{40%{top:-.09em}}
 .ph .list,.sheet,.ph .center,.dk .focus{animation:come .2s}
 
+/* Hold and drag */
+.ph .list,.dk .cols{overflow-anchor:none} /* a row that changes place must not move the page */
+.lifting li{transition:transform .2s cubic-bezier(.2,.8,.2,1)}.lifting li.gone{visibility:hidden}.lifting,.lifting *{cursor:grabbing!important;user-select:none;-webkit-user-select:none}
+.lifting .acts,.lifting .add{visibility:hidden!important}
+.swap li,.swap .t,.swap .ink{transition:none!important;animation:none!important}
+.ghost{position:fixed;z-index:5;pointer-events:none;display:flex;align-items:center;font-weight:500;color:var(--gold)}
+.ghost>span{display:block;transform-origin:0 50%;transition:transform .16s,opacity .16s;transform:scale(1.04)}
+.ph .ghost{padding:0 24px}
+.ghost.small>span{transform:translateY(-34px) scale(.8)}.ghost.end{transition:transform .17s cubic-bezier(.2,.8,.2,1)}.ghost.end>span{transform:none}.ghost.end.small>span{transform:translateY(-6px) scale(.4);opacity:0}
+.ph .tabs button{transition:color .15s,transform .15s}.ph .tabs .over{transform:scale(1.15)}
+.dk .task{user-select:none;-webkit-user-select:none}
+
 /* Phone. Tall screens get air at the top and bottom; small ones and an open keyboard give it to the tasks */
 .ph{height:100vh;height:100dvh;max-width:520px;margin:0 auto;position:relative;overflow:hidden;display:flex;flex-direction:column;--top:clamp(10px,calc(10px + (100dvh - 640px)*.43),92px);--low:clamp(14px,calc(14px + (100dvh - 640px)*.22),56px);padding:var(--top) 24px var(--low)}
 .ph .ava span{width:34px;height:34px}

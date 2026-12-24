@@ -25,6 +25,14 @@
   const DEFAULT = 25;
   const minutes = (t, setting) => t.own || t.m !== DEFAULT ? t.m : setting;
 
+  // Tasks are sorted by c. A place between two others is a number between theirs; null means there is no room left.
+  const between = (a, b, now) => {
+    if (a === undefined) return b === undefined ? now : b - 1000;
+    if (b === undefined) return Math.min(a + 1000, Math.max(now, a + 1));
+    const m = (a + b) / 2;
+    return m > a && m < b ? m : null;
+  };
+
   // Whole letters only. At least one once something is done, never all before everything is.
   const fill = (total, share) => {
     if (!(share > 0)) return 0;
@@ -125,6 +133,6 @@
       tasks: of('t').filter(([, b]) => known.has(b.p)).map(([id, b]) => ({ id, p: b.p, s: b.s, t: b.t, m: b.m, own: !!b.own, r: b.r, d: b.d, c: b.c })) }, null, 1);
   };
 
-  const Rules = { LISTS, ALWAYS, DEFAULT, minutes, chars, clean, dayKey, isDone, isVisible, until, fill, paint, wrap, taken, elapsed, join, apply, invert, readBackup, writeBackup };
+  const Rules = { LISTS, ALWAYS, DEFAULT, minutes, between, chars, clean, dayKey, isDone, isVisible, until, fill, paint, wrap, taken, elapsed, join, apply, invert, readBackup, writeBackup };
   if (typeof module !== 'undefined') module.exports = Rules; else window.Rules = Rules;
 }
